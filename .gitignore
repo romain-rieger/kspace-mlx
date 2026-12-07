@@ -1,0 +1,27 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Data and results (small validation references are the exception)
+*.h5
+*.mat
+!tests/reference/*.h5
+outputs/
+benchmarks/results/
+
+# MATLAB
+*.asv
+slprj/
+
+# macOS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Claude Code: personal local settings (keep .claude/settings.json if shared)
+.claude/settings.local.json
