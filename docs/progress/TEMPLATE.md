@@ -5,7 +5,7 @@ Branch: `phase-<n>-<slug>`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
 
-### Skills selected with `/skill-workflow`
+### Skills used
 - … (task → skill)
 
 ### Scope

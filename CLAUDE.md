@@ -8,7 +8,7 @@ GPU-accelerated k-space pseudospectral acoustic solver for Apple Silicon (Metal,
 - **Starting point:** a 2D Cartesian solver equivalent to `kspaceFirstOrder2D`.
 - **Distribution:** public Git repository on the ECL PMCS2I GitLab forge (`https://gitlab.pmcs2i.ec-lyon.fr/rrieger`), for the ultrasound / k-Wave community.
 
-**How we work:** test-driven development, one phase at a time, fully autonomous within a phase, with a report (bilan) at its end. Skills: `/skill-workflow` to pick the right skills, `/ship` to review and finalise each phase. See "Development workflow" below: it governs every task.
+**How we work:** test-driven development, one phase at a time, fully autonomous within a phase, with a report (bilan) at its end. Skills: `/ship` reviews each phase at its end. See "Development workflow" below: it governs every task.
 
 Detailed equations: `docs/formulation.md`. Read it before touching `operators.py`, `pml.py`, `source.py` or any solver.
 
@@ -18,7 +18,7 @@ Detailed equations: `docs/formulation.md`. Read it before touching `operators.py
 - Romain is a mechanics researcher (solid mechanics, biomechanics, ultrasound). Expert level: no basic tutorials. Justify numerical choices with equations and references.
 - Choices that affect the physics, the accuracy or the public API must rest on `docs/formulation.md`, on this file, or on a test that settles them. Record each such choice in the phase file and list it in the bilan. A choice that none of these can settle is a reason to stop (see "When to stop during a phase").
 - Never state that something is validated without running the corresponding test and showing the numbers.
-- When asking Romain to run a command himself, say explicitly where to run it: macOS Terminal, MATLAB Command Window, MATLAB Terminal panel, VS Code terminal, or the Claude Code prompt. Pre-fill every value already known (paths, names, branch names…) so that the commands can be copy-pasted as they are.
+- When asking Romain to run a command himself, say explicitly where to run it: macOS Terminal (prompt `user@host … %`), MATLAB Command Window (prompt `>>`, MATLAB code only, never shell commands), or the Claude Code prompt (`❯`). The default place for shell commands is the macOS Terminal. Pre-fill every value already known (paths, names, branch names…) so that the commands can be copy-pasted as they are.
 - When unsure about a k-Wave convention, say so and propose a test that settles it instead of guessing.
 
 ## Development workflow (TDD, phase by phase)
@@ -27,7 +27,7 @@ Detailed equations: `docs/formulation.md`. Read it before touching `operators.py
 
 Mode: **phase-level autonomy**. Romain is not consulted during a phase. He is consulted once, at its end.
 
-1. **Phase plan (written, not submitted).** Before writing any code for a phase, run `/skill-workflow` (see below), then write `docs/progress/phase-<n>.md` from `docs/progress/TEMPLATE.md`. The file contains:
+1. **Phase plan (written, not submitted).** Before writing any code for a phase, write `docs/progress/phase-<n>.md` from `docs/progress/TEMPLATE.md`. The file contains:
    - the tasks, in order;
    - every test to be written: unit tests (with their analytical reference) and validation tests (with the k-Wave case or analytical solution);
    - the metric and the tolerance of each test;
@@ -78,13 +78,13 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 - Never force-push. Never rewrite history that has been pushed.
 - Everything pushed is public: no credentials, no personal paths (use environment variables such as `KWAVE_PATH`), no unpublished experimental data from Romain's lab.
 
-### Skills to use: `/skill-workflow` and `/ship` (both, every phase)
+### Skills
 
-**`/skill-workflow` (Romain's skill): at the start of every phase**, and again whenever a new kind of task appears during the phase (e.g. MATLAB reference generation, benchmarking, documentation). Use it to identify the best skills available for the tasks of the phase, then use those skills.
-- Use only skills that are already installed. If `/skill-workflow` recommends installing a new skill or plugin, do not install it during the phase: list the recommendation in the bilan.
-- Record in the phase file which skills were selected and for which tasks.
+**Choosing skills.** Pick the installed skills that fit each task yourself; do not run `/skill-workflow` on your own. Romain runs `/skill-workflow` himself at key moments (e.g. before Phase 4 and Phase 6) to look for new skills. Never install a skill or plugin during a phase: if one would help, recommend it in the bilan. Record in the phase file which skills were used and for which tasks.
 
-**`/ship` (Claude Code built-in): at the end of every phase**, before the bilan, on the phase branch.
+**`/ship`: at the end of every phase.**
+
+`/ship` is built into Claude Code. Run it before the bilan, on the phase branch.
 - Before running it, check `git status`: `/ship` commits **all** modified and new files. Nothing unrelated to the phase may be left in the working tree.
 - `/ship` is designed for GitHub: it pushes the branch and opens a pull request with `gh`. Without a GitHub project, it reviews the code but does not open a pull request. This repository is on GitLab, so here `/ship` is used for its **review**: process every review finding with the TDD cycle (or justify in the bilan why a finding is not addressed).
 - Never add a GitHub remote, and never let `/ship` push anywhere, unless Romain decides otherwise.
@@ -103,6 +103,7 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 ## Environment
 
 - macOS, Apple Silicon (MacBook Pro M5, 32 GB unified memory).
+- Claude Code is launched from the **macOS Terminal**, in the repo root (`cd ~/Recherches/kspace-mlx && claude`). git and all shell tools come from that environment.
 - Python ≥ 3.11, virtual environment `.venv/` at the repo root. Activate before running anything: `source .venv/bin/activate`.
 - Core dependencies: `mlx`, `numpy`, `scipy`, `h5py`, `matplotlib`, `pytest`.
 - MATLAB + k-Wave installed locally. The k-Wave toolbox folder (the one containing `kspaceFirstOrder2D.m`) is given by the environment variable `KWAVE_PATH`, set in `~/.zshrc`, never written in the repository. In MATLAB scripts: `addpath(genpath(getenv('KWAVE_PATH')))`. If `KWAVE_PATH` is empty, stop and tell Romain.
@@ -201,7 +202,7 @@ Do not start a phase before Romain has approved the previous phase report.
 - Project name: … (working name: kspace-mlx)
 - Licence: … (MIT or LGPL-3.0; must be decided before the first push, since the project is public)
 - Host: settled — GitLab PMCS2I (`gitlab.pmcs2i.ec-lyon.fr/rrieger`), public project.
-- Workflow: settled — TDD, full autonomy within a phase (no approval at the start), bilan at the end, push after each approved bilan; `/skill-workflow` at phase start, `/ship` (review) at phase end.
+- Workflow: settled — TDD, full autonomy within a phase (no approval at the start), bilan at the end, push after each approved bilan; `/ship` (review) at phase end; `/skill-workflow` run by Romain himself at key moments.
 - Tolerances: …
 - Typical target grid sizes (2D, axisymmetric): …
 - k-Wave version installed: …
