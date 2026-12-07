@@ -25,3 +25,7 @@ slprj/
 
 # Claude Code: personal local settings (keep .claude/settings.json if shared)
 .claude/settings.local.json
+
+# Romain's personal notes (not published)
+DEMARRAGE_fr.md
+INSTALL_macOS_fr.md

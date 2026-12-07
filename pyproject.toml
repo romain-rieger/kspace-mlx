@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kspace-mlx"
+version = "0.0.0"
+description = "k-space pseudospectral acoustic solver (k-Wave formulation) on Apple Silicon GPUs through MLX"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.11",
+    "h5py>=3.9",
+    "matplotlib>=3.8",
+    # MLX only exists for macOS on Apple Silicon; the numpy backend works everywhere.
+    "mlx>=0.32; sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["kspace_mlx"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Fast suite by default; `pytest -m validation` overrides this selection.
+addopts = "-m 'not validation'"
+markers = [
+    "validation: comparison against k-Wave reference files (slow)",
+    "gpu: needs the MLX backend on an Apple Silicon GPU",
+]

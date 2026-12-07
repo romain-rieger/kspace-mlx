@@ -1,4 +1,4 @@
-# CLAUDE.md — kspace-mlx (working name, to be confirmed)
+# CLAUDE.md — kspace-mlx
 
 ## Purpose
 
@@ -71,7 +71,7 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 
 ### Git and publication
 
-- Remote: `https://gitlab.pmcs2i.ec-lyon.fr/rrieger/<project>` (GitLab, **public** project). Use `git` and, when needed, `glab` (GitLab CLI). GitLab has *merge requests*, not pull requests. Never use `gh` (GitHub CLI).
+- Remote: `https://gitlab.pmcs2i.ec-lyon.fr/rrieger/kspace-mlx` (GitLab, **public** project; git remote `origin` = `git@gitlab.pmcs2i.ec-lyon.fr:rrieger/kspace-mlx.git`). Use `git` and, when needed, `glab` (GitLab CLI). GitLab has *merge requests*, not pull requests. Never use `gh` (GitHub CLI).
 - One branch per phase: `phase-<n>-<slug>`, created from `main`.
 - During a phase: commit locally as often as the TDD cycle requires. **No push.**
 - After Romain approves the report: merge the phase branch into `main`, tag `phase-<n>`, push `main` and the tag. Ask for confirmation before the push itself.
@@ -94,7 +94,7 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 ## Ground rules
 
 1. **Validation first.** Every feature has a reference: an analytical solution where one exists, otherwise a k-Wave MATLAB run with identical inputs. A feature is not done until its validation test passes.
-2. **No copying of k-Wave source code.** k-Wave is LGPL-3.0. Re-implement from the published papers and the k-Wave manual, and cite them. Reading k-Wave code to understand a convention is fine; transcribing it is not. (Licence of this repo: see Open questions.)
+2. **No copying of k-Wave source code.** k-Wave is LGPL-3.0. Re-implement from the published papers and the k-Wave manual, and cite them. Reading k-Wave code to understand a convention is fine; transcribing it is not. (This repository is MIT-licensed: see `LICENSE`.)
 3. **Two backends, one algorithm.** `numpy` (float64, CPU) is the reference for numerical correctness. `mlx` (float32 / complex64, GPU) is for performance. Both run the same code path through a thin backend layer (`backend.py`). Any difference between the backends must be explainable by precision alone.
 4. **SI units internally.** Convert units (dB/(MHz^y cm), mm, kPa…) only at input/output boundaries.
 5. **k-Wave naming for user-facing objects** (`kgrid`, `medium`, `source`, `sensor`; fields `sound_speed`, `density`, `alpha_coeff`, `alpha_power`, `BonA`, `p0`, `p_mask`, `p`, `p_mode`, `mask`, `record`…), so that k-Wave users can port their scripts easily. Index order follows k-Wave: first array axis = x (axial direction in the axisymmetric case), second = y (radial direction in the axisymmetric case).
@@ -104,9 +104,9 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 
 - macOS, Apple Silicon (MacBook Pro M5, 32 GB unified memory).
 - Claude Code is launched from the **macOS Terminal**, in the repo root (`cd ~/Recherches/kspace-mlx && claude`). git and all shell tools come from that environment.
-- Python ≥ 3.11, virtual environment `.venv/` at the repo root. Activate before running anything: `source .venv/bin/activate`.
+- Python ≥ 3.11, virtual environment `.venv/` at the repo root. Activate before running anything: `source .venv/bin/activate`. In Romain's shell, `python` is an alias to Spyder's interpreter and shadows the venv: call `python3`, `.venv/bin/python` or `pytest`, never bare `python`.
 - Core dependencies: `mlx`, `numpy`, `scipy`, `h5py`, `matplotlib`, `pytest`.
-- MATLAB + k-Wave installed locally. The k-Wave toolbox folder (the one containing `kspaceFirstOrder2D.m`) is given by the environment variable `KWAVE_PATH`, set in `~/.zshrc`, never written in the repository. In MATLAB scripts: `addpath(genpath(getenv('KWAVE_PATH')))`. If `KWAVE_PATH` is empty, stop and tell Romain.
+- MATLAB + k-Wave installed locally. The k-Wave toolbox folder (the one containing `kspaceFirstOrder2D.m`) is given by the environment variable `KWAVE_PATH`, set in `~/.zshenv` (with the MATLAB `bin` folder on `PATH`), never written in the repository. `~/.zshenv` is read by every zsh, including the non-interactive shells of Claude Code; `~/.zshrc` is not. In MATLAB scripts: `addpath(genpath(getenv('KWAVE_PATH')))`. If `KWAVE_PATH` is empty, stop and tell Romain.
 - MATLAB access:
   - short checks: MATLAB MCP server tools (e.g. `evaluate_matlab_code`);
   - reference runs (long): `matlab -batch "..."` in a background shell, not the shared interactive MATLAB session (a busy session freezes the MATLAB terminal).
@@ -115,11 +115,12 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 
 | Task | Command |
 |---|---|
+| Create venv + install (once) | `/opt/homebrew/bin/python3.11 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"` |
 | Fast tests | `pytest -q` |
 | Validation vs k-Wave references | `pytest -m validation` |
 | GPU-only tests | `pytest -m gpu` |
 | Generate one k-Wave reference | `matlab -batch "addpath(genpath(getenv('KWAVE_PATH'))); cd matlab; ref_<case>"` |
-| Benchmarks | `python benchmarks/run.py --case <name>` |
+| Benchmarks | `python3 benchmarks/run.py --case <name>` |
 
 (Update this table as soon as a command changes.)
 
@@ -199,13 +200,14 @@ Do not start a phase before Romain has approved the previous phase report.
 
 ## Open questions (fill in as they are settled)
 
-- Project name: … (working name: kspace-mlx)
-- Licence: … (MIT or LGPL-3.0; must be decided before the first push, since the project is public)
+- Project name: settled — kspace-mlx.
+- Licence: settled — MIT (`LICENSE`).
 - Host: settled — GitLab PMCS2I (`gitlab.pmcs2i.ec-lyon.fr/rrieger`), public project.
 - Workflow: settled — TDD, full autonomy within a phase (no approval at the start), bilan at the end, push after each approved bilan; `/ship` (review) at phase end; `/skill-workflow` run by Romain himself at key moments.
-- Tolerances: …
+- Tolerances: float32 (mlx) unit tests of spectral operators keep the `1e-5` tolerance, and their test functions must satisfy N ≤ 256 and N/(2m) ≤ 16 (m = number of periods of the test function over the grid, i.e. at least 8 periods for N = 256). Reason (Phase 0, `docs/progress/phase-0.md`): the float32 error of a spectral derivative grows with N/m and is 2–3 times larger for prime or badly factored N; worst measured value under this rule: 6.0e-6 (N = 199, m = 7). Validation tolerances: still provisional.
 - Typical target grid sizes (2D, axisymmetric): …
-- k-Wave version installed: …
+- k-Wave version installed: settled — k-Wave 1.4.1 (17-Dec-2025), MATLAB R2026a Update 5.
+- CI: settled — the PMCS2I GitLab has no shared runners (Phase 0 check); no `.gitlab-ci.yml`. Tests run locally.
 
 ## References (check the bibliographic details before citing them in public docs)
 
