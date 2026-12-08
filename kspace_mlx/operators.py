@@ -40,3 +40,17 @@ def shift_derivative(k_vec, d, sign):
         raise ValueError("sign must be +1 or -1")
     k_vec = np.asarray(k_vec, dtype=float)
     return np.fft.ifftshift(1j * k_vec * np.exp(sign * 1j * k_vec * d / 2))
+
+
+def shift_half_cell(k_vec, d, sign):
+    """Half-cell spectral shift ``exp(sign i k d / 2)`` in FFT order (1D).
+
+    ``sign = -1`` moves a field from the staggered grid (``x + d/2``) back to
+    the regular grid: ``F^-1{exp(-i k d/2) F f}(x) = f(x - d/2)`` for a
+    band-limited ``f``. Used for ``u_non_staggered`` (k-Wave's
+    ``record.x_shift_neg``).
+    """
+    if sign not in (1, -1):
+        raise ValueError("sign must be +1 or -1")
+    k_vec = np.asarray(k_vec, dtype=float)
+    return np.fft.ifftshift(np.exp(sign * 1j * k_vec * d / 2))

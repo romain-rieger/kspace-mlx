@@ -97,12 +97,48 @@ class MlxBackend(Backend):
 
     name = "mlx"
 
-    def __init__(self):
+    def __init__(self, fft_impl="metal"):
+        """``fft_impl``: ``"metal"`` (default, :mod:`kspace_mlx.fft_metal`, accurate
+        twiddles) or ``"mlx"`` (``mx.fft``, kept for benchmarks and comparison)."""
         import mlx.core as mx
 
+        if fft_impl not in ("metal", "mlx"):
+            raise ValueError(f"fft_impl must be 'metal' or 'mlx', got {fft_impl!r}")
         self.xp = mx
         self.real_dtype = mx.float32
         self.complex_dtype = mx.complex64
+        self.fft_impl = fft_impl
+
+    # Complex FFTs: Metal kernel by default (docs/progress/phase-2.md, F3).
+    # rfft / irfft / rfftn / irfftn keep mx.fft (not used by the solvers).
+
+    def fft(self, a, axis):
+        if self.fft_impl == "mlx":
+            return super().fft(a, axis)
+        from . import fft_metal
+
+        return fft_metal.fft(a, axis)
+
+    def ifft(self, a, axis):
+        if self.fft_impl == "mlx":
+            return super().ifft(a, axis)
+        from . import fft_metal
+
+        return fft_metal.fft(a, axis, inverse=True)
+
+    def fftn(self, a, axes):
+        if self.fft_impl == "mlx":
+            return super().fftn(a, axes)
+        from . import fft_metal
+
+        return fft_metal.fftn(a, axes)
+
+    def ifftn(self, a, axes):
+        if self.fft_impl == "mlx":
+            return super().ifftn(a, axes)
+        from . import fft_metal
+
+        return fft_metal.fftn(a, axes, inverse=True)
 
     def asarray(self, a):
         """Copy ``a`` to an MLX array.

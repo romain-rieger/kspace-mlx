@@ -12,6 +12,7 @@ from kspace_mlx.io_kwave import read_h5
 from kspace_mlx.solver2d import kspace_first_order_2d
 
 REFERENCE_DIR = Path(__file__).parent / "reference"
+SOURCE_FIELDS = ("p0", "p_mask", "p", "p_mode", "u_mask", "ux", "uy", "u_mode")
 
 
 def load(case):
@@ -21,11 +22,15 @@ def load(case):
 def run_from_inputs(inputs, backend):
     kgrid = KGrid(int(inputs["Nx"]), inputs["dx"], int(inputs["Ny"]), inputs["dy"])
     kgrid.set_time(int(inputs["Nt"]), inputs["dt"])
+    source = {k: inputs[k] for k in SOURCE_FIELDS if k in inputs}
+    sensor = {"mask": inputs["mask"], "record": tuple(inputs["record"].split(","))}
+    if "record_start_index" in inputs:
+        sensor["record_start_index"] = int(inputs["record_start_index"])
     return kspace_first_order_2d(
         kgrid,
         {"sound_speed": inputs["sound_speed"], "density": inputs["density"]},
-        {"p0": inputs["p0"]},
-        {"mask": inputs["mask"], "record": tuple(inputs["record"].split(","))},
+        source,
+        sensor,
         backend=backend,
         pml_size=np.ravel(inputs["pml_size"]).astype(int),
         pml_alpha=np.ravel(inputs["pml_alpha"]),

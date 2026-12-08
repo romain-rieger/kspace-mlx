@@ -20,6 +20,8 @@ staggered grid, which gives zero velocity at t = 0 (``u(dt/2) = -u(-dt/2)``).
 The first recorded sample is ``p0`` at t = 0.
 """
 
+import warnings
+
 import numpy as np
 
 from .backend import get_backend
@@ -29,6 +31,7 @@ from .operators import kappa as make_kappa
 from .operators import shift_derivative
 from .pml import pml_profile
 from .sensor import SensorRecorder
+from .source import prepare_source, source_kappa
 
 PML_SIZE_DEFAULT = 20  # grid points, k-Wave default in 2D
 PML_ALPHA_DEFAULT = 2.0  # k-Wave default
@@ -55,15 +58,18 @@ def kspace_first_order_2d(
       Phase 1; optional ``sound_speed_ref``: a value [m/s] or ``'max'``
       (default), ``'min'``, ``'mean'`` of ``sound_speed``, as in k-Wave;
     * ``source``: ``p0`` [Pa], array of shape ``(Nx, Ny)``;
-    * ``sensor``: ``mask`` (binary, ``(Nx, Ny)``) and optional ``record``
-      (``'p'``, ``'p_final'``, or a tuple of them; default ``('p',)``).
+    * ``sensor``: ``mask`` (binary, ``(Nx, Ny)``), optional ``record`` (a
+      k-Wave name or a tuple of them, see :mod:`kspace_mlx.sensor`; default
+      ``('p',)``) and ``record_start_index`` (1-based, default 1).
 
     Keyword options (k-Wave optional inputs ``PMLSize``, ``PMLAlpha``,
     ``PMLInside``, ``Smooth``): ``pml_size`` and ``pml_alpha`` are scalars or
     ``(x, y)`` pairs. ``backend`` is ``'numpy'`` (float64) or ``'mlx'`` (float32, GPU).
 
-    Returns a dict of numpy arrays: ``p`` of shape ``(n_sensor_points, Nt)``
-    (points in MATLAB column-major order) and/or ``p_final`` of shape ``(Nx, Ny)``.
+    Returns a dict of numpy arrays with k-Wave output names (``p``, ``p_max``,
+    ``ux_non_staggered``, ``Ix_avg``, ``p_final``…, see :mod:`kspace_mlx.sensor`);
+    time series have shape ``(n_sensor_points, Nt - record_start_index + 1)``,
+    points in MATLAB column-major order.
     """
     be = get_backend(backend) if isinstance(backend, str) else backend
     xp = be.xp
@@ -76,13 +82,22 @@ def kspace_first_order_2d(
     rho0 = _scalar(_get(medium, "density"), "medium.density")
     c_ref = _sound_speed_ref(_get(medium, "sound_speed_ref", None), _get(medium, "sound_speed"))
 
-    p0 = np.asarray(_get(source, "p0"), dtype=float)
+    user_shape = (kgrid.Nx, kgrid.Ny)
+    p0 = _get(source, "p0", None)
+    p0 = None if p0 is None else np.asarray(p0, dtype=float)
     mask = np.asarray(_get(sensor, "mask")) != 0
     record = _get(sensor, "record", ("p",))
     record = (record,) if isinstance(record, str) else tuple(record)
-    user_shape = (kgrid.Nx, kgrid.Ny)
-    if p0.shape != user_shape or mask.shape != user_shape:
+    if mask.shape != user_shape or (p0 is not None and p0.shape != user_shape):
         raise ValueError(f"source.p0 and sensor.mask must have shape {user_shape}")
+    source_masks = {}
+    for name in ("p_mask", "u_mask"):
+        m = _get(source, name, None)
+        if m is not None:
+            m = np.asarray(m) != 0
+            if m.shape != user_shape:
+                raise ValueError(f"source.{name} must have shape {user_shape}")
+            source_masks[name] = m
 
     pml_x_size, pml_y_size = _pair(pml_size, int)
     pml_x_alpha, pml_y_alpha = _pair(pml_alpha, float)
@@ -96,7 +111,7 @@ def kspace_first_order_2d(
             )
 
     # Smoothing acts on the user grid, before any expansion (as in k-Wave).
-    if smooth_p0:
+    if smooth_p0 and p0 is not None:
         p0 = smooth(p0, restore_max=True)
 
     if pml_inside:
@@ -105,8 +120,9 @@ def kspace_first_order_2d(
         # PML outside the user grid: enlarge the grid by pml_size on each side.
         grid = KGrid(kgrid.Nx + 2 * pml_x_size, kgrid.dx, kgrid.Ny + 2 * pml_y_size, kgrid.dy)
         pad = ((pml_x_size, pml_x_size), (pml_y_size, pml_y_size))
-        p0 = np.pad(p0, pad)
+        p0 = None if p0 is None else np.pad(p0, pad)
         mask = np.pad(mask, pad)
+        source_masks = {k: np.pad(m, pad) for k, m in source_masks.items()}
         final_region = (
             slice(pml_x_size, pml_x_size + kgrid.Nx),
             slice(pml_y_size, pml_y_size + kgrid.Ny),
@@ -124,34 +140,91 @@ def kspace_first_order_2d(
     pml_y = be.asarray(pml_profile(Ny, grid.dy, dt, c_ref, pml_y_size, pml_y_alpha, False)[None, :])
     pml_y_sg = be.asarray(pml_profile(Ny, grid.dy, dt, c_ref, pml_y_size, pml_y_alpha, True)[None, :])
 
+    # Time-varying sources: scaled on the host (float64), then cast.
+    src_in = {k: _get(source, k, None) for k in ("p", "p_mode", "ux", "uy", "u_mode")}
+    src_in = {k: v for k, v in src_in.items() if v is not None}  # absent: k-Wave defaults
+    src_in.update(source_masks)
+    sources = prepare_source(src_in, grid, c0, dt)
+    if p0 is None and sources.p is None and sources.ux is None and sources.uy is None:
+        warnings.warn("no source defined (p0, p, ux, uy): the field stays zero", UserWarning, stacklevel=2)
+    src_kappa = None
+    if any(s is not None and s.mode == "additive" for s in (sources.p, sources.ux, sources.uy)):
+        src_kappa = be.asarray(source_kappa(grid, c_ref, dt))
+    terms = {k: _DeviceTerm(be, getattr(sources, k)) for k in ("p", "ux", "uy") if getattr(sources, k) is not None}
+
     axes = (0, 1)
 
     def deriv(op, f_k):
         return xp.real(be.ifftn(op * f_k, axes))
 
-    recorder = SensorRecorder(be, mask, Nt, record=record, final_region=final_region)
+    def apply(term, field, n):
+        """Inject source ``term`` into ``field`` at 0-based step ``n`` (if active)."""
+        if n >= term.length:
+            return field
+        values = term.values(n)
+        if term.mode == "dirichlet":
+            flat = field.reshape(-1)
+            flat[term.flat_index] = values
+            return flat.reshape(field.shape)
+        if term.mode == "additive-no-correction":
+            flat = field.reshape(-1)
+            flat[term.flat_index] = flat[term.flat_index] + values
+            return flat.reshape(field.shape)
+        mat = xp.zeros(field.shape, dtype=be.real_dtype).reshape(-1)
+        mat[term.flat_index] = values
+        mat = xp.real(be.ifftn(src_kappa * be.fftn(mat.reshape(field.shape), axes), axes))
+        return field + mat
 
-    # Initial state (time step 0).
-    p = be.asarray(p0)
-    rho_x = p / (2 * c0**2)
-    rho_y = p / (2 * c0**2)
-    p_k = be.fftn(p, axes)
-    u_x = (dt / (2 * rho0)) * deriv(ddx_pos, p_k)
-    u_y = (dt / (2 * rho0)) * deriv(ddy_pos, p_k)
-    recorder.record(0, p)
-    be.eval(p, rho_x, rho_y, u_x, u_y, *recorder.buffers())
+    recorder = SensorRecorder(
+        be, mask, Nt, record=record, final_region=final_region, grid=grid,
+        record_start_index=int(_get(sensor, "record_start_index", 1)),
+    )
 
-    for n in range(1, Nt):
+    # State at rest; step 0 is computed like the others, then p0 (if any)
+    # overrides it, as in k-Wave.
+    zeros = lambda: xp.zeros((Nx, Ny), dtype=be.real_dtype)  # noqa: E731
+    p, rho_x, rho_y, u_x, u_y = zeros(), zeros(), zeros(), zeros(), zeros()
+    p0_dev = None if p0 is None else be.asarray(p0)  # on the device before the loop
+
+    for n in range(Nt):
         p_k = be.fftn(p, axes)
         u_x = pml_x_sg * (pml_x_sg * u_x - (dt / rho0) * deriv(ddx_pos, p_k))
         u_y = pml_y_sg * (pml_y_sg * u_y - (dt / rho0) * deriv(ddy_pos, p_k))
+        if "ux" in terms:
+            u_x = apply(terms["ux"], u_x, n)
+        if "uy" in terms:
+            u_y = apply(terms["uy"], u_y, n)
         rho_x = pml_x * (pml_x * rho_x - (dt * rho0) * deriv(ddx_neg, be.fftn(u_x, axes)))
         rho_y = pml_y * (pml_y * rho_y - (dt * rho0) * deriv(ddy_neg, be.fftn(u_y, axes)))
+        if "p" in terms:
+            rho_x = apply(terms["p"], rho_x, n)
+            rho_y = apply(terms["p"], rho_y, n)
         p = c0**2 * (rho_x + rho_y)
-        recorder.record(n, p)
+        if n == 0 and p0_dev is not None:
+            p = p0_dev
+            rho_x = p / (2 * c0**2)
+            rho_y = p / (2 * c0**2)
+            p_k = be.fftn(p, axes)
+            u_x = (dt / (2 * rho0)) * deriv(ddx_pos, p_k)
+            u_y = (dt / (2 * rho0)) * deriv(ddy_pos, p_k)
+        recorder.record(n, p, u_x, u_y)
         be.eval(p, rho_x, rho_y, u_x, u_y, *recorder.buffers())
 
     return recorder.result()
+
+
+class _DeviceTerm:
+    """A :class:`~kspace_mlx.source.SourceTerm` with its arrays on the backend device."""
+
+    def __init__(self, be, term):
+        self.mode, self.length = term.mode, term.length
+        self.flat_index = be.asarray(term.flat_index)
+        self.signal = be.asarray(term.signal)
+        self.single = term.signal.shape[0] == 1
+
+    def values(self, n):
+        # one signal: a scalar broadcast to every point (no n_points x Nt copy)
+        return self.signal[0, n] if self.single else self.signal[:, n]
 
 
 def _get(obj, name, default=...):

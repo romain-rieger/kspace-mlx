@@ -95,3 +95,27 @@ def test_pml_too_thick_or_negative_is_rejected(pml_size):
     kgrid, medium, source, sensor = _small_case()
     with pytest.raises(ValueError, match="pml_size"):
         kspace_first_order_2d(kgrid, medium, source, sensor, pml_size=pml_size)
+
+
+def test_no_host_to_device_copy_inside_the_time_loop(monkeypatch, backend_name):
+    """CLAUDE.md (MLX pitfalls): every array is on the device before the time loop
+    (first FFT); be.asarray is never called after it (p0 and sources included)."""
+    from kspace_mlx import backend as backend_module
+
+    events = []
+    for cls in (backend_module.NumpyBackend, backend_module.MlxBackend):
+        orig_asarray, orig_fftn = cls.asarray, cls.fftn
+        monkeypatch.setattr(cls, "asarray", lambda self, a, _f=orig_asarray: (events.append("asarray"), _f(self, a))[1])
+        monkeypatch.setattr(cls, "fftn", lambda self, a, axes, _f=orig_fftn: (events.append("fftn"), _f(self, a, axes))[1])
+    kgrid = KGrid(32, 1e-4, 24, 1e-4)
+    kgrid.make_time(1500.0)
+    kgrid.set_time(4, kgrid.dt)
+    p0 = np.zeros((32, 24))
+    p0[16, 12] = 1.0
+    mask = np.zeros((32, 24), dtype=bool)
+    mask[5, 5] = mask[3, 20] = True
+    source = {"p0": p0, "p_mask": mask, "p": np.ones((1, 3)), "u_mask": mask, "ux": np.ones((1, 3))}
+    kspace_first_order_2d(kgrid, {"sound_speed": 1500.0, "density": 1000.0}, source,
+                          {"mask": mask, "record": ("p", "u_non_staggered", "p_max_all")}, backend=backend_name, pml_size=4)
+    first_fft = events.index("fftn")
+    assert "asarray" not in events[first_fft:]
