@@ -150,6 +150,8 @@ def kspace_first_order_2d(
     c0, rho0 = dev(med.c0), dev(med.rho0)
     rho0_sgx, rho0_sgy = dev(staggered_density(med.rho0, 0)), dev(staggered_density(med.rho0, 1))
     c0_sq = dev(np.asarray(med.c0) ** 2)
+    # Stokes absorption (docs/formulation.md §6.1): p = c0^2 (rho + tau rho0 div u)
+    tau_rho0 = None if med.tau is None else dev(med.tau * np.asarray(med.rho0))
 
     # Time-varying sources: scaled on the host (float64), then cast.
     src_in = {k: _get(source, k, None) for k in ("p", "p_mode", "ux", "uy", "u_mode")}
@@ -205,12 +207,17 @@ def kspace_first_order_2d(
             u_x = apply(terms["ux"], u_x, n)
         if "uy" in terms:
             u_y = apply(terms["uy"], u_y, n)
-        rho_x = pml_x * (pml_x * rho_x - (dt * rho0) * deriv(ddx_neg, be.fftn(u_x, axes)))
-        rho_y = pml_y * (pml_y * rho_y - (dt * rho0) * deriv(ddy_neg, be.fftn(u_y, axes)))
+        dux_dx = deriv(ddx_neg, be.fftn(u_x, axes))
+        duy_dy = deriv(ddy_neg, be.fftn(u_y, axes))
+        rho_x = pml_x * (pml_x * rho_x - (dt * rho0) * dux_dx)
+        rho_y = pml_y * (pml_y * rho_y - (dt * rho0) * duy_dy)
         if "p" in terms:
             rho_x = apply(terms["p"], rho_x, n)
             rho_y = apply(terms["p"], rho_y, n)
-        p = c0_sq * (rho_x + rho_y)
+        if tau_rho0 is None:
+            p = c0_sq * (rho_x + rho_y)
+        else:
+            p = c0_sq * (rho_x + rho_y + tau_rho0 * (dux_dx + duy_dy))
         if n == 0 and p0_dev is not None:
             p = p0_dev
             rho_x = p / (2 * c0_sq)

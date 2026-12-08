@@ -33,7 +33,7 @@ Branch: `phase-3-heterogeneous-stokes`
 | H1 | heterogeneous solver with uniform arrays = homogeneous solver | unit | Phase 1–2 solver | e_rel | 1e-14 / 1e-6 | numpy, mlx |
 | H2 | sources in a heterogeneous medium scaled with c0 at each source point; a single signal row uses c0 at the first point of the mask (k-Wave 1.4.1, `kspaceFirstOrder_scaleSourceTerms.m`) | unit | analytical scaling | e_rel | 1e-15 | numpy |
 | H3 | p0 in a heterogeneous medium: ρ_ξ = p0 / (2 c0²), u(−Δt/2) with ρ0 on the staggered grids | validation | k-Wave (C4a) | e_inf | 1e-6 / 1e-3 | numpy, mlx |
-| H4 | Stokes plane wave: amplitude decay and phase speed vs the exact dispersion relation of the model, k² = (ω/c0)² / (1 − 2i α0 c0 ω) | analytical | dispersion relation | relative error on α(f0) and c(f0) | 1e-2 on α, 1e-4 on c (to be confirmed by Romain) | numpy, mlx |
+| H4 | Stokes plane wave: amplitude decay and phase speed vs the dispersion relation of the discrete scheme (changed from the continuous model, see Decisions) | analytical | dispersion relation | relative error on α(f0) and c(f0) | 1e-2 on α, 1e-4 on c (to be confirmed by Romain) | numpy, mlx |
 | V4 | C4: two-layer medium (water / PDMS-like: c 1500 / 1030 m/s, ρ 1000 / 1050 kg/m³); C4a p0, normal incidence; C4b line source, oblique incidence; C4c absorbing second layer (heterogeneous `alpha_coeff`, Stokes); C4d PML outside, source line crossing the interface (one signal) | validation | k-Wave double / single | e_inf, e_2 | 1e-6 / 1e-3 | numpy, mlx |
 | A4 | C4a: pressure reflection and transmission coefficients at normal incidence vs R = (Z2 − Z1)/(Z2 + Z1), T = 2 Z2/(Z1 + Z2), from the peak amplitudes of the separated pulses | analytical | plane-wave theory | \|R − R_th\|, \|T − T_th\| | 1e-2 (to be confirmed by Romain) | numpy |
 | V4b | C4b-ρ: density ratio 2, 10, 100 (same c), long run (Nt ≈ 5000): stability (max\|p\| does not grow) and match with k-Wave | validation | k-Wave double / single | e_inf; max\|p\|(t) | 1e-6 / 1e-3; no growth | numpy, mlx |
@@ -55,9 +55,11 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrder2D.m`, `private/kspaceFirstOrder_inputChe
 
 | Date | Test | Red (reason of failure) | Green (key number) | Commit |
 |---|---|---|---|---|
+| 2026-12-08 | M1-M5 test_medium.py (8 tests) | ModuleNotFoundError kspace_mlx.medium | rho0_sgx/sgy, expandMatrix, db2neper vs k-Wave within 1e-15 (exact for expansion) | ec28a2a |
+| 2026-12-08 | H1 test_uniform_maps_equal_homogeneous, H2 test_source_scaling_uses_c0_at_the_source_points | NotImplementedError (heterogeneous); broadcast error in source scaling | H1 rel. diff < 1e-13 / 1e-6; H2 exact (1e-15) | 3ed6688 |
 
 ## 3. Decisions taken during the phase
-- (none yet)
+- **H4 reference: dispersion relation of the discrete scheme (Romain, 2026-12-08, option 1).** Against the continuous Stokes model, the measured phase speed differed by 2.3e-4 (tolerance 1e-4): the error is α(ω) c0 Δt / 2 exactly (1.15e-4 at CFL 0.1, 6.8e-8 without absorption), from the half-step lag of ∇·u in the equation of state; k-Wave uses the same update. H4 now compares with 4 sin²(ωΔt/2) = (c0 k κ Δt)² [1 − τ (1 − e^{iωΔt})/Δt], tolerances unchanged. The deviation from the continuous model is documented (formulation §6.1) and bounded by `test_continuous_model_deviation`. Target case estimate: α = 4 dB/cm at 1 MHz, c = 1050 m/s, Δt ≈ 2e-8 s → 4.8e-4 on c, about 0.04 rad over 15 mm.
 
 ## 4. Phase report (bilan)
 (written at the end of the phase)
