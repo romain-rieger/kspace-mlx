@@ -1,0 +1,63 @@
+# Phase 3 — Heterogeneous media and Stokes absorption (2D)
+
+Status: plan written
+Branch: `phase-3-heterogeneous-stokes`
+
+## 1. Plan (written before any code; Romain is not asked to approve it)
+
+### Skills used
+- `matlab -batch` in a background shell: reference runs (`matlab/ref_*.m`) and short checks of k-Wave conventions.
+- End of phase: `/ship` (review only), typed by Romain.
+
+### Scope
+- In scope: heterogeneous `medium.sound_speed`, `medium.density`, `medium.alpha_coeff` (2D arrays or scalars); density on the staggered grids; Stokes absorption (`medium.alpha_mode = 'stokes'`); sharp interfaces; free surface as a Dirichlet pressure source with p = 0; sources in heterogeneous media; medium extension under an external PML. Validation cases C4, C4b, C4c, C5s.
+- Out of scope: power-law absorption (`alpha_mode` other than `'stokes'`: `NotImplementedError`, Phase 7), nonlinearity (`BonA`, Phase 7), axisymmetric solver (Phase 4), smoothing of c and ρ (k-Wave's default `Smooth` only smooths p0).
+
+### Tasks (in order)
+1. Commit this plan.
+2. `kspace_mlx/medium.py` — TDD: input checks (scalar or `(Nx, Ny)` array, positive values), `sound_speed_ref` for heterogeneous media (`max` default), density on the staggered grids, extension under an external PML, `db2neper` conversion, Stokes τ. Tests M1–M5.
+3. Solver: heterogeneous c0 and ρ0 (equation of state, mass and momentum equations, p0 initial condition, PML with c_ref), sources scaled with c0 at the source points. Tests H1–H3.
+4. Stokes absorption in the equation of state. Test H4, then validation C5s.
+5. Validation C4 (two-layer medium) and its variants; C4b (density contrast); C4c (free surface).
+6. Example `examples/two_layer_2d.py`; `docs/formulation.md` §1, §4, §6.1 updated; review of the validation tolerances (CLAUDE.md: end of Phase 3); phase report; stop for `/ship`.
+
+### Tests
+
+| ID | Test | Type | Reference | Metric | Tolerance | Backends |
+|---|---|---|---|---|---|---|
+| M1 | medium input checks: scalar or `(Nx, Ny)` array; non-positive c or ρ, wrong shape, `alpha_coeff` < 0, `alpha_mode` other than `'stokes'` with `alpha_coeff` → error; `alpha_power` ≠ 2 with Stokes → warning (as k-Wave) | unit | — | — | — | numpy |
+| M2 | ρ0 on the staggered grids = linear interpolation at x + Δx/2 (resp. y + Δy/2); last row (resp. column) keeps the original value | unit | analytical (linear field) and k-Wave's `interpn(…, '*linear')` stored in `tests/reference/medium.h5` | e_rel | 1e-15 | numpy |
+| M3 | medium extension under an external PML: edge values replicated (`expandMatrix`) | unit | k-Wave `expandMatrix`, `medium.h5` | exact | 0 | numpy |
+| M4 | `db2neper(α, 2)`: dB/(MHz² cm) → Np/((rad/s)² m) | unit | k-Wave `db2neper`, `medium.h5` | e_rel | 1e-15 | numpy |
+| M5 | `sound_speed_ref` default = max(c0) for a heterogeneous medium; `'min'`, `'mean'`, number | unit | analytical | exact | 0 | numpy |
+| H1 | heterogeneous solver with uniform arrays = homogeneous solver | unit | Phase 1–2 solver | e_rel | 1e-14 / 1e-6 | numpy, mlx |
+| H2 | sources in a heterogeneous medium scaled with c0 at each source point; a single signal row uses c0 at the first point of the mask (k-Wave 1.4.1, `kspaceFirstOrder_scaleSourceTerms.m`) | unit | analytical scaling | e_rel | 1e-15 | numpy |
+| H3 | p0 in a heterogeneous medium: ρ_ξ = p0 / (2 c0²), u(−Δt/2) with ρ0 on the staggered grids | validation | k-Wave (C4a) | e_inf | 1e-6 / 1e-3 | numpy, mlx |
+| H4 | Stokes plane wave: amplitude decay and phase speed vs the exact dispersion relation of the model, k² = (ω/c0)² / (1 − 2i α0 c0 ω) | analytical | dispersion relation | relative error on α(f0) and c(f0) | 1e-2 on α, 1e-4 on c (to be confirmed by Romain) | numpy, mlx |
+| V4 | C4: two-layer medium (water / PDMS-like: c 1500 / 1030 m/s, ρ 1000 / 1050 kg/m³); C4a p0, normal incidence; C4b line source, oblique incidence; C4c absorbing second layer (heterogeneous `alpha_coeff`, Stokes); C4d PML outside, source line crossing the interface (one signal) | validation | k-Wave double / single | e_inf, e_2 | 1e-6 / 1e-3 | numpy, mlx |
+| A4 | C4a: pressure reflection and transmission coefficients at normal incidence vs R = (Z2 − Z1)/(Z2 + Z1), T = 2 Z2/(Z1 + Z2), from the peak amplitudes of the separated pulses | analytical | plane-wave theory | \|R − R_th\|, \|T − T_th\| | 1e-2 (to be confirmed by Romain) | numpy |
+| V4b | C4b-ρ: density ratio 2, 10, 100 (same c), long run (Nt ≈ 5000): stability (max\|p\| does not grow) and match with k-Wave | validation | k-Wave double / single | e_inf; max\|p\|(t) | 1e-6 / 1e-3; no growth | numpy, mlx |
+| V4c | C4c-free: free surface (`p_mask` = air half-space, `p` = 0, `p_mode = 'dirichlet'`): normal and 30° incidence; R = −1; effective position of the reflecting plane from the arrival time | validation + analytical | k-Wave; R = −1 | e_inf; \|R + 1\|; plane offset | 1e-6 / 1e-3; 1e-2 (to be confirmed); report | numpy, mlx |
+| V5s | C5s: Stokes plane wave in a homogeneous medium vs k-Wave (`alpha_mode = 'stokes'`) | validation | k-Wave double / single | e_inf | 1e-6 / 1e-3 | numpy, mlx |
+
+### Physical assumptions and k-Wave conventions relied upon
+Read in k-Wave 1.4.1 (`kspaceFirstOrder2D.m`, `private/kspaceFirstOrder_inputChecking.m`, `private/kspaceFirstOrder_createAbsorptionVariables.m`, `private/kspaceFirstOrder_scaleSourceTerms.m`, `private/kspaceFirstOrder_expandGridMatrices.m`, `expandMatrix.m`, `db2neper.m`), not transcribed:
+- Momentum: u_ξ ← pml·(pml·u_ξ − Δt/ρ0^(ξ) ∂p/∂ξ), with ρ0^(x) = ρ0 linearly interpolated at x + Δx/2 (last row: original value), ρ0^(y) likewise. Mass: ρ_ξ ← pml·(pml·ρ_ξ − Δt ρ0 ∂u_ξ/∂ξ) with ρ0 on the regular grid. No explicit u·∇ρ0 term (linear case).
+- Equation of state: lossless p = c0² (ρ_x + ρ_y); Stokes p = c0² (ρ_x + ρ_y + τ ρ0 (∂u_x/∂x + ∂u_y/∂y)), τ = −2 α0 c0, α0 = `db2neper(alpha_coeff, 2)` = 100 α (10⁻⁶/2π)² / (20 log10 e). c0, ρ0, α0 may all be maps.
+- `alpha_mode = 'stokes'` selects Stokes absorption; `alpha_power` ≠ 2 is then ignored with a warning; `alpha_filter` is not allowed.
+- κ and the PML use c_ref = max(c0) by default; `dt` is the user's (`makeTime` uses max(c0)).
+- p0: ρ_ξ = p0 / (2 c0²) pointwise; u(−Δt/2) = +Δt/(2 ρ0^(ξ)) ∂p0/∂ξ.
+- Sources in a heterogeneous medium: each signal row is scaled with c0 at the corresponding source point; with a single row, the scale uses c0 at the first point of the mask (loop over the rows of `source.p`, `source.ux`, …). To be settled by H2 and C4d.
+- External PML: c0, ρ0, α0 maps are extended by replicating their edge values (`expandMatrix` with two arguments), before the staggered interpolation; p0 and masks are padded with zeros.
+- Free surface: a Dirichlet pressure source with p = 0 overwrites ρ_x, ρ_y at the masked points every step; nothing constrains u there (formulation §4).
+
+## 2. TDD log
+
+| Date | Test | Red (reason of failure) | Green (key number) | Commit |
+|---|---|---|---|---|
+
+## 3. Decisions taken during the phase
+- (none yet)
+
+## 4. Phase report (bilan)
+(written at the end of the phase)
