@@ -27,6 +27,7 @@ import numpy as np
 from .backend import get_backend
 from .filters import smooth
 from .grid import KGrid
+from .medium import prepare_medium, staggered_density
 from .operators import kappa as make_kappa
 from .operators import shift_derivative
 from .pml import pml_profile
@@ -78,9 +79,8 @@ def kspace_first_order_2d(
         raise ValueError("kgrid.dt and kgrid.Nt must be set (make_time or set_time)")
     dt, Nt = kgrid.dt, kgrid.Nt
 
-    c0 = _scalar(_get(medium, "sound_speed"), "medium.sound_speed")
-    rho0 = _scalar(_get(medium, "density"), "medium.density")
-    c_ref = _sound_speed_ref(_get(medium, "sound_speed_ref", None), _get(medium, "sound_speed"))
+    med = prepare_medium(medium, (kgrid.Nx, kgrid.Ny))
+    c_ref = med.c_ref
 
     user_shape = (kgrid.Nx, kgrid.Ny)
     p0 = _get(source, "p0", None)
@@ -123,6 +123,7 @@ def kspace_first_order_2d(
         p0 = None if p0 is None else np.pad(p0, pad)
         mask = np.pad(mask, pad)
         source_masks = {k: np.pad(m, pad) for k, m in source_masks.items()}
+        med = med.extended(pml_x_size, pml_y_size)  # medium maps: edge values replicated
         final_region = (
             slice(pml_x_size, pml_x_size + kgrid.Nx),
             slice(pml_y_size, pml_y_size + kgrid.Ny),
@@ -140,11 +141,21 @@ def kspace_first_order_2d(
     pml_y = be.asarray(pml_profile(Ny, grid.dy, dt, c_ref, pml_y_size, pml_y_alpha, False)[None, :])
     pml_y_sg = be.asarray(pml_profile(Ny, grid.dy, dt, c_ref, pml_y_size, pml_y_alpha, True)[None, :])
 
+    # Medium on the computational grid: scalars stay Python floats, maps go to
+    # the device; rho0 on the staggered grids by linear interpolation.
+    def dev(v):
+        return float(v) if np.ndim(v) == 0 else be.asarray(v)
+
+    c0_host = med.c0
+    c0, rho0 = dev(med.c0), dev(med.rho0)
+    rho0_sgx, rho0_sgy = dev(staggered_density(med.rho0, 0)), dev(staggered_density(med.rho0, 1))
+    c0_sq = dev(np.asarray(med.c0) ** 2)
+
     # Time-varying sources: scaled on the host (float64), then cast.
     src_in = {k: _get(source, k, None) for k in ("p", "p_mode", "ux", "uy", "u_mode")}
     src_in = {k: v for k, v in src_in.items() if v is not None}  # absent: k-Wave defaults
     src_in.update(source_masks)
-    sources = prepare_source(src_in, grid, c0, dt)
+    sources = prepare_source(src_in, grid, c0_host, dt)
     if p0 is None and sources.p is None and sources.ux is None and sources.uy is None:
         warnings.warn("no source defined (p0, p, ux, uy): the field stays zero", UserWarning, stacklevel=2)
     src_kappa = None
@@ -188,8 +199,8 @@ def kspace_first_order_2d(
 
     for n in range(Nt):
         p_k = be.fftn(p, axes)
-        u_x = pml_x_sg * (pml_x_sg * u_x - (dt / rho0) * deriv(ddx_pos, p_k))
-        u_y = pml_y_sg * (pml_y_sg * u_y - (dt / rho0) * deriv(ddy_pos, p_k))
+        u_x = pml_x_sg * (pml_x_sg * u_x - (dt / rho0_sgx) * deriv(ddx_pos, p_k))
+        u_y = pml_y_sg * (pml_y_sg * u_y - (dt / rho0_sgy) * deriv(ddy_pos, p_k))
         if "ux" in terms:
             u_x = apply(terms["ux"], u_x, n)
         if "uy" in terms:
@@ -199,14 +210,14 @@ def kspace_first_order_2d(
         if "p" in terms:
             rho_x = apply(terms["p"], rho_x, n)
             rho_y = apply(terms["p"], rho_y, n)
-        p = c0**2 * (rho_x + rho_y)
+        p = c0_sq * (rho_x + rho_y)
         if n == 0 and p0_dev is not None:
             p = p0_dev
-            rho_x = p / (2 * c0**2)
-            rho_y = p / (2 * c0**2)
+            rho_x = p / (2 * c0_sq)
+            rho_y = p / (2 * c0_sq)
             p_k = be.fftn(p, axes)
-            u_x = (dt / (2 * rho0)) * deriv(ddx_pos, p_k)
-            u_y = (dt / (2 * rho0)) * deriv(ddy_pos, p_k)
+            u_x = (dt / (2 * rho0_sgx)) * deriv(ddx_pos, p_k)
+            u_y = (dt / (2 * rho0_sgy)) * deriv(ddy_pos, p_k)
         recorder.record(n, p, u_x, u_y)
         be.eval(p, rho_x, rho_y, u_x, u_y, *recorder.buffers())
 
@@ -235,27 +246,6 @@ def _get(obj, name, default=...):
     if value is ...:
         raise ValueError(f"missing required field {name!r}")
     return value
-
-
-def _sound_speed_ref(value, sound_speed):
-    """Reference sound speed c_ref: a number, or 'max' (k-Wave default), 'min', 'mean'."""
-    c = np.asarray(sound_speed, dtype=float)
-    if value is None or (isinstance(value, str) and value == "max"):
-        return float(c.max())
-    if isinstance(value, str):
-        if value == "min":
-            return float(c.min())
-        if value == "mean":
-            return float(c.mean())
-        raise ValueError(f"medium.sound_speed_ref: unknown keyword {value!r} (expected 'max', 'min' or 'mean')")
-    return float(value)
-
-
-def _scalar(value, name):
-    arr = np.asarray(value, dtype=float)
-    if arr.size != 1:
-        raise NotImplementedError(f"{name}: heterogeneous media are not supported yet (Phase 2)")
-    return float(arr.reshape(()))
 
 
 def _pair(value, cast):
