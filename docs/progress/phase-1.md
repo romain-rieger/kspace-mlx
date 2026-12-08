@@ -1,6 +1,6 @@
 # Phase 1 — 2D Cartesian, linear, lossless, homogeneous
 
-Status: bilan approved (2026-12-08); squash-merged into `main`, tag `phase-1`
+Status: bilan approved (2026-12-08); squash-merged into `main`, tag `phase-1`; pushed (2026-12-08)
 Branch: `phase-1-2d-homogeneous`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)

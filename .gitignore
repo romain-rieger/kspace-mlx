@@ -30,3 +30,6 @@ slprj/
 DEMARRAGE_fr.md
 INSTALL_macOS_fr.md
 examples/*.png
+
+# Private project notes (target case, unpublished data)
+CLAUDE.local.md

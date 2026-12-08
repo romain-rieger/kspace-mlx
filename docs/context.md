@@ -48,4 +48,4 @@ User-facing objects keep k-Wave's names (`kgrid`, `medium.sound_speed`, `source.
 
 ## Calling kspace-mlx from MATLAB
 
-MATLAB can load a Python environment (`pyenv`) and call a Python package (`py.kspace_mlx…`). A MATLAB script could then keep building the grid, the medium and the transducer, and hand the time loop to kspace-mlx. This route is not implemented nor tested yet; it is planned for the release phase (Phase 6). Converting arrays between MATLAB and Python happens once before and once after the simulation, not at every time step.
+MATLAB can load a Python environment (`pyenv`) and call a Python package (`py.kspace_mlx…`). A MATLAB script could then keep building the grid, the medium and the transducer, and hand the time loop to kspace-mlx. This route is not implemented nor tested yet; it is planned for the release phase (Phase 7). Converting arrays between MATLAB and Python happens once before and once after the simulation, not at every time step.

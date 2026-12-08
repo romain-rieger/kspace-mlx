@@ -76,11 +76,11 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 - During a phase: commit locally as often as the TDD cycle requires. **No push.**
 - After Romain approves the report: merge the phase branch into `main`, tag `phase-<n>`, push `main` and the tag. Ask for confirmation before the push itself.
 - Never force-push. Never rewrite history that has been pushed.
-- Everything pushed is public: no credentials, no personal paths (use environment variables such as `KWAVE_PATH`), no unpublished experimental data from Romain's lab.
+- Everything pushed is public: no credentials, no personal paths (use environment variables such as `KWAVE_PATH`), no unpublished experimental data from Romain's lab. This includes the measurements (hydrophone maps, radiation-force-balance calibration) and the geometry of the real set-up when it comes from unpublished reports. Romain's production case and its parameters live outside the repository; their location and values are in `CLAUDE.local.md` (not tracked, never published). Public validation cases use a generic geometry and parameters from the literature.
 
 ### Skills
 
-**Choosing skills.** Pick the installed skills that fit each task yourself; do not run `/skill-workflow` on your own. Romain runs `/skill-workflow` himself at key moments (e.g. before Phase 4 and Phase 6) to look for new skills. Never install a skill or plugin during a phase: if one would help, recommend it in the bilan. Record in the phase file which skills were used and for which tasks.
+**Choosing skills.** Pick the installed skills that fit each task yourself; do not run `/skill-workflow` on your own. Romain runs `/skill-workflow` himself at key moments (e.g. before Phase 4 and Phase 5) to look for new skills. Never install a skill or plugin during a phase: if one would help, recommend it in the bilan. Record in the phase file which skills were used and for which tasks.
 
 **`/ship`: at the end of every phase.**
 
@@ -171,24 +171,32 @@ For each case `<case>`:
    - multi-step analytical tests (e.g. k-space exactness over many time steps): `1e-10` (float64), `1e-3` (float32)
 5. Report the numbers in a table (in the commit message or PR description).
 
-Phase 1–3 validation cases (2D):
+Validation cases (2D Cartesian unless stated):
 
-- **C1** — homogeneous, lossless, smoothed initial pressure `p0`, a few point sensors.
-- **C2** — PML performance: the same case on a large domain (no reflection in the time window) vs a small domain with PML; report the reflection level in dB.
-- **C3** — time-varying pressure source (tone burst, `p_mode='additive'` then `'dirichlet'`), line source representing a transducer.
-- **C4** — two-layer heterogeneous medium (different c, ρ): reflection/transmission coefficients vs analytical values and vs k-Wave.
-- **C5** — power-law absorption: attenuation and dispersion vs analytical (Kramers–Kronig) and vs k-Wave.
-- **C6** — nonlinearity (B/A), only if needed.
+- **C1** — homogeneous, lossless, smoothed initial pressure `p0`, a few point sensors. (Phase 1, done.)
+- **C2** — PML performance: the same case on a large domain (no reflection in the time window) vs a small domain with PML; report the reflection level in dB. (Phase 1, done.)
+- **C2b** — harder PML case: broadband pulse, grazing incidence (corners), sweep of PML size and alpha; both backends asserted. (Phase 2.)
+- **C3** — time-varying sources: pressure (tone burst, `p_mode='additive'`, `'additive-no-correction'`, `'dirichlet'`; one signal or one signal per point), velocity (`u_mode='additive'`, `'dirichlet'`); line source representing a transducer; 2D piston vs analytical solution. (Phase 2.)
+- **C4** — two-layer heterogeneous medium (water/PDMS-like c, ρ): reflection/transmission coefficients vs analytical values and vs k-Wave. (Phase 3.)
+- **C4b** — strong density contrast: stability limit vs density ratio (e.g. 2, 10, 100), kspace-mlx and k-Wave. (Phase 3.)
+- **C4c** — free surface as `p_mode='dirichlet'` with p = 0: R = −1, position of the reflecting plane, oblique incidence. (Phase 3.)
+- **C5s** — Stokes absorption (`alpha_mode='stokes'`, y = 2): plane-wave attenuation vs analytical and vs k-Wave. (Phase 3.)
+- **AS1–AS3** — axisymmetric: vs `kspaceFirstOrderAS` (double and single); on-axis pressure of a baffled piston (exact Rayleigh solution); energy conservation; generic piston + PDMS cylinder + free surface case. (Phase 4.)
+- **C5** — power-law absorption: attenuation and dispersion vs analytical (Kramers–Kronig) and vs k-Wave. (Phase 7.)
+- **C6** — nonlinearity (B/A). (Phase 7.)
 
 ## Roadmap
 
 - **Phase 0 — scaffolding:** repo, venv, backend layer, MLX FFT checks, pytest markers, `docs/progress/`. CI: check whether the PMCS2I GitLab provides shared runners. If it does, add a `.gitlab-ci.yml` that runs the numpy-backend tests only (no Apple GPU on runners; the GPU is tested locally). If it does not, record that in the phase report.
 - **Phase 1 — 2D Cartesian, linear, lossless, homogeneous:** C1, C2.
-- **Phase 2 — sources/sensors and heterogeneous media:** C3, C4.
-- **Phase 3 — absorption (C5), nonlinearity (C6) if needed.**
-- **Phase 4 — benchmarks** vs k-Wave MATLAB (CPU) and the k-Wave C++ OMP binary: run time and memory vs grid size.
-- **Phase 5 — axisymmetric solver** (see `docs/formulation.md` §5), validated against `kspaceFirstOrderAS`, then against Romain's transducer case.
-- **Phase 6 — release:** packaging, README, examples, `CITATION.cff`, `LICENSE`, first versioned release on the public GitLab project.
+Revised after the Phase 1 review (2026-12-08). Rule set by Romain: no axisymmetric solver before heterogeneous media, velocity and Dirichlet pressure sources, per-point source signals and Stokes absorption are available and validated.
+
+- **Phase 2 — sources and sensors (2D Cartesian):** precision feasibility first (k-space exactness test at the target size, about 2000 × 1000 points and 26 000 steps; k-Wave double vs single on Romain's coarse case, run locally); pressure and velocity sources (C3); sensors `u`, `u_non_staggered`, `p_max`, `p_rms`, `p_max_all`, `u_final`, intensity; C2b. May be split into 2a (sources) and 2b (sensors) if needed.
+- **Phase 3 — heterogeneous media and Stokes absorption (2D):** heterogeneous `sound_speed`, `density` (ρ0 on the staggered grids), `alpha_coeff`; sharp interfaces; Dirichlet free surface; C4, C4b, C4c, C5s.
+- **Phase 4 — axisymmetric solver** (see `docs/formulation.md` §5), equivalent to `kspaceFirstOrderAS` (`RadialSymmetry='WSWA-FFT'`, PML outside, all Phase 2–3 features): AS1–AS3.
+- **Phase 5 — benchmarks and optimisation** on target sizes (axisymmetric, about 2000 × 250 points, 26 000 steps): `mx.compile`, run time and memory vs k-Wave MATLAB (CPU) and, if it builds on macOS and matches k-Wave MATLAB, the C++ OpenMP binary.
+- **Phase 6 — production case (local, outside the repository):** Romain's transducer and sample (details in `CLAUDE.local.md`): convergence (dx = 0.1, 0.05 mm), comparison with hydrophone maps and radiation-force-balance measurements, source fitted point by point on measured fields, uncertainty budget.
+- **Phase 7 — community features and release:** power-law absorption (C5), nonlinearity (C6), packaging, README, examples (including a call from MATLAB through `pyenv`), `CITATION.cff`, first versioned release on the public GitLab project.
 
 Do not start a phase before Romain has approved the previous phase report.
 
@@ -206,7 +214,11 @@ Do not start a phase before Romain has approved the previous phase report.
 - Host: settled — GitLab PMCS2I (`gitlab.pmcs2i.ec-lyon.fr/rrieger`), public project.
 - Workflow: settled — TDD, full autonomy within a phase (no approval at the start), bilan at the end, push after each approved bilan; `/ship` (review) at phase end; `/skill-workflow` run by Romain himself at key moments.
 - Tolerances: float32 (mlx) unit tests of spectral operators keep the `1e-5` tolerance, and their test functions must satisfy N ≤ 256 and N/(2m) ≤ 16 (m = number of periods of the test function over the grid, i.e. at least 8 periods for N = 256). Reason (Phase 0, `docs/progress/phase-0.md`): the float32 error of a spectral derivative grows with N/m and is 2–3 times larger for prime or badly factored N; worst measured value under this rule: 6.0e-6 (N = 199, m = 7). Validation tolerances: confirmed after Phase 1 (see "Validation protocol"); Phase 1 maxima: 4.2e-13 (numpy vs double), 2.9e-4 (mlx vs single).
-- Typical target grid sizes (2D, axisymmetric): …
+- Target case: axisymmetric simulation of a planar piston transducer in water (about 1 MHz), with an absorbing sample, water/sample interfaces and a free surface (air as `p_mode='dirichlet'`, p = 0). Parameters, k-Wave options in use and the location of Romain's scripts: `CLAUDE.local.md` (private).
+- Typical target grid sizes: axisymmetric, about 2000 × 250 points + PML, Nt ≈ 17 000–26 000.
+- Nonlinearity: weak in the target case; C6 not required (estimate in `CLAUDE.local.md`).
+- Absorption: `kspaceFirstOrderAS` only supports Stokes absorption (y = 2, `kspaceFirstOrder_inputChecking.m`); power-law absorption is not on the path to the target.
+- Hydrophone map parameters: to be given by Romain before Phase 6 (Claude reminds him).
 - k-Wave version installed: settled — k-Wave 1.4.1 (17-Dec-2025), MATLAB R2026a Update 5.
 - CI: settled — the PMCS2I GitLab has no shared runners (Phase 0 check); no `.gitlab-ci.yml`. Tests run locally.
 
