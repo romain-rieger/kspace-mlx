@@ -165,9 +165,10 @@ For each case `<case>`:
 3. Metrics, per sensor point and globally:
    - `e_inf = max|p − p_ref| / max|p_ref|`
    - `e_2 = ||p − p_ref||_2 / ||p_ref||_2`
-4. Provisional tolerances (TO CONFIRM with Romain):
+4. Tolerances (confirmed by Romain after Phase 1, 2026-12-08; to be reviewed at the end of Phase 3, once the real deviations of heterogeneous and absorbing cases are known):
    - numpy backend vs k-Wave double: `e_inf < 1e-6`
    - mlx backend vs k-Wave single: `e_inf < 1e-3`
+   - multi-step analytical tests (e.g. k-space exactness over many time steps): `1e-10` (float64), `1e-3` (float32)
 5. Report the numbers in a table (in the commit message or PR description).
 
 Phase 1–3 validation cases (2D):
@@ -204,7 +205,7 @@ Do not start a phase before Romain has approved the previous phase report.
 - Licence: settled — MIT (`LICENSE`).
 - Host: settled — GitLab PMCS2I (`gitlab.pmcs2i.ec-lyon.fr/rrieger`), public project.
 - Workflow: settled — TDD, full autonomy within a phase (no approval at the start), bilan at the end, push after each approved bilan; `/ship` (review) at phase end; `/skill-workflow` run by Romain himself at key moments.
-- Tolerances: float32 (mlx) unit tests of spectral operators keep the `1e-5` tolerance, and their test functions must satisfy N ≤ 256 and N/(2m) ≤ 16 (m = number of periods of the test function over the grid, i.e. at least 8 periods for N = 256). Reason (Phase 0, `docs/progress/phase-0.md`): the float32 error of a spectral derivative grows with N/m and is 2–3 times larger for prime or badly factored N; worst measured value under this rule: 6.0e-6 (N = 199, m = 7). Validation tolerances: still provisional.
+- Tolerances: float32 (mlx) unit tests of spectral operators keep the `1e-5` tolerance, and their test functions must satisfy N ≤ 256 and N/(2m) ≤ 16 (m = number of periods of the test function over the grid, i.e. at least 8 periods for N = 256). Reason (Phase 0, `docs/progress/phase-0.md`): the float32 error of a spectral derivative grows with N/m and is 2–3 times larger for prime or badly factored N; worst measured value under this rule: 6.0e-6 (N = 199, m = 7). Validation tolerances: confirmed after Phase 1 (see "Validation protocol"); Phase 1 maxima: 4.2e-13 (numpy vs double), 2.9e-4 (mlx vs single).
 - Typical target grid sizes (2D, axisymmetric): …
 - k-Wave version installed: settled — k-Wave 1.4.1 (17-Dec-2025), MATLAB R2026a Update 5.
 - CI: settled — the PMCS2I GitLab has no shared runners (Phase 0 check); no `.gitlab-ci.yml`. Tests run locally.
