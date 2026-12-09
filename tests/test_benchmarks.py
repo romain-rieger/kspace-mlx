@@ -69,3 +69,21 @@ def test_harness_default_output_is_git_ignored():
     out = RESULTS / "as_target_mlx.json"
     assert RESULTS == ROOT / "benchmarks" / "results"
     assert subprocess.run(["git", "check-ignore", "-q", str(out)], cwd=ROOT).returncode == 0
+
+
+def test_time_per_step_excludes_the_set_up(monkeypatch, tmp_path):
+    """ms_per_step is the slope between two step counts, as in matlab/bench_as.m (/ship review of Phase 5).
+
+    A fake solver call costs 50 ms of set-up plus 2 ms per step: the slope is 2 ms,
+    whereas the total time divided by the number of steps would give 3.7 ms for 30 steps.
+    """
+    import time
+
+    import benchmarks.run as run
+
+    def fake(case, backend):
+        time.sleep(0.05 + 0.002 * case["kgrid"].Nt)
+
+    monkeypatch.setattr(run, "_run", fake)
+    res = run.run_case("as_water", "numpy", steps=30, small=True, out=tmp_path / "r.json")
+    assert res["ms_per_step"] == pytest.approx(2.0, abs=0.4)

@@ -13,9 +13,14 @@ Cases (docs/progress/phase-5.md):
   (the coarse water-only grid of the target case); full run 2463 steps.
 - ``cart2d``: 2D Cartesian, 1024 x 1024 points, p0 disc, PML 20 inside; full run 2000 steps.
 
-The time per step is measured on a run of ``steps`` steps after a short warm-up
-run (compilation, FFT plans, kernel caches), then extrapolated to the full
-number of steps. Peak memory: the MLX allocator peak (mlx), or the maximum
+The time per step is the slope between a run of ``steps`` steps and a run of
+``steps // 3`` steps, as in ``matlab/bench_as.m``: the set-up of each call
+(operators, ``mx.compile`` tracing, which is redone at every call, copy of the
+sensor data to the host) cancels out. A short warm-up run comes first (FFT
+plans, kernel caches). The time per step is then extrapolated to the full
+number of steps (set-up excluded). For a handful of steps (tests) the slope can be
+dominated by timing noise; if it is not positive, the total time divided by
+``steps`` is reported instead (field ``method``). Peak memory: the MLX allocator peak (mlx), or the maximum
 resident set size of the process (numpy). Results are written as JSON to
 ``benchmarks/results/<case>_<backend>.json`` (not committed).
 
@@ -123,8 +128,12 @@ def _run(case, backend):
 
 
 def run_case(name, backend="mlx", steps=300, small=False, out=None):
-    """Time ``steps`` steps of case ``name`` after a warm-up run; return (and save) the results."""
+    """Time per step of case ``name`` (slope between ``steps // 3`` and ``steps`` steps); return (and save) the results."""
     _run(build_case(name, WARMUP_STEPS, small), backend)
+    short = max(1, steps // 3)
+    t0 = time.perf_counter()
+    _run(build_case(name, short, small), backend)
+    total_short = time.perf_counter() - t0
     case = build_case(name, steps, small)
     mx = None
     if backend == "mlx":
@@ -140,10 +149,13 @@ def run_case(name, backend="mlx", steps=300, small=False, out=None):
         rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         peak = int(rss if sys.platform == "darwin" else rss * 1024)  # bytes on macOS, KiB on Linux
     kgrid = case["kgrid"]
-    ms = 1e3 * total / steps
+    slope = (total - total_short) / (steps - short) if steps > short else 0.0
+    # The slope is not meaningful for a handful of steps (timing noise): total / steps then.
+    method = "slope" if slope > 0 else "total/steps"
+    ms = 1e3 * (slope if slope > 0 else total / steps)
     res = {
         "case": name, "backend": backend, "small": small,
-        "grid": [kgrid.Nx, kgrid.Ny], "pml": case["options"], "nt_full": case["nt_full"], "steps": steps,
+        "grid": [kgrid.Nx, kgrid.Ny], "pml": case["options"], "nt_full": case["nt_full"], "steps": steps, "steps_short": short, "method": method,
         "ms_per_step": ms, "total_s": total, "extrapolated_s": ms * 1e-3 * case["nt_full"],
         "peak_memory_bytes": peak, "machine": platform.machine(), "python": platform.python_version(),
     }
