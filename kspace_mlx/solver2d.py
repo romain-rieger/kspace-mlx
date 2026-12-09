@@ -100,10 +100,10 @@ def kspace_first_order_2d(
     for size, n, axis in ((pml_x_size, kgrid.Nx, "x"), (pml_y_size, kgrid.Ny, "y")):
         if size < 0:
             raise ValueError(f"pml_size must be >= 0 (got {size} along {axis})")
-        if pml_inside and 2 * size >= n:
+        if pml_inside and 2 * size > n:
             raise ValueError(
-                f"pml_size = {size} along {axis} leaves no interior point in a grid of {n} points "
-                "with pml_inside=True (2 * pml_size must be less than the grid size)"
+                f"pml_size = {size} along {axis} overlaps itself in a grid of {n} points "
+                "with pml_inside=True (2 * pml_size must not exceed the grid size, as in k-Wave)"
             )
 
     # Smoothing acts on the user grid, before any expansion (as in k-Wave).
