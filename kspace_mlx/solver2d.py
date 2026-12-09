@@ -58,10 +58,21 @@ def kspace_first_order_2d(
     Parameters (k-Wave names; dicts or objects with attributes):
 
     * ``kgrid``: :class:`~kspace_mlx.grid.KGrid` with ``dt`` and ``Nt`` set;
-    * ``medium``: ``sound_speed`` [m/s] and ``density`` [kg/m^3], scalars in
-      Phase 1; optional ``sound_speed_ref``: a value [m/s] or ``'max'``
-      (default), ``'min'``, ``'mean'`` of ``sound_speed``, as in k-Wave;
-    * ``source``: ``p0`` [Pa], array of shape ``(Nx, Ny)``;
+    * ``medium``: ``sound_speed`` [m/s] and ``density`` [kg/m^3], scalars or
+      ``(Nx, Ny)`` maps (docs/formulation.md §1); optional ``alpha_coeff``
+      [dB/(MHz^2 cm)], scalar or map, with ``alpha_mode = 'stokes'`` (Stokes
+      absorption, §6.1; ``alpha_power`` other than 2 is ignored with a
+      warning); optional ``sound_speed_ref``: a value [m/s] or ``'max'``
+      (default), ``'min'``, ``'mean'`` of ``sound_speed``, as in k-Wave.
+      ``BonA``, ``alpha_sign`` and power-law absorption raise
+      ``NotImplementedError`` (Phase 7);
+    * ``source`` (§4, :mod:`kspace_mlx.source`): ``p0`` [Pa], array of shape
+      ``(Nx, Ny)``; and/or time-varying sources ``p_mask``, ``p`` [Pa],
+      ``p_mode`` and ``u_mask``, ``ux``, ``uy`` [m/s], ``u_mode`` (modes
+      ``'additive'``, ``'additive-no-correction'``, ``'dirichlet'``). ``p0`` and
+      ``p`` cannot be used together (as in k-Wave). A free surface is a
+      Dirichlet pressure source with ``p = 0`` on cells with
+      ``alpha_coeff = 0``;
     * ``sensor``: ``mask`` (binary, ``(Nx, Ny)``), optional ``record`` (a
       k-Wave name or a tuple of them, see :mod:`kspace_mlx.sensor`; default
       ``('p',)``) and ``record_start_index`` (1-based, default 1).
@@ -84,6 +95,15 @@ def kspace_first_order_2d(
 
     med = prepare_medium(medium, (kgrid.Nx, kgrid.Ny))
     c_ref = med.c_ref
+    if med.alpha_coeff is not None and _get(source, "p_mode", None) == "dirichlet":
+        p_mask = _get(source, "p_mask", None)
+        alpha = np.broadcast_to(np.asarray(med.alpha_coeff, dtype=float), (kgrid.Nx, kgrid.Ny))
+        p_mask = None if p_mask is None else np.asarray(p_mask, dtype=bool)
+        if p_mask is not None and p_mask.shape == alpha.shape and np.any(alpha[p_mask] > 0):
+            warnings.warn(
+                "Dirichlet pressure source on cells with alpha_coeff > 0: the Stokes term c0^2 tau rho0 div u "
+                "is added to the imposed pressure there (as in k-Wave); set alpha_coeff = 0 on a free surface "
+                "(docs/formulation.md §4)", UserWarning, stacklevel=2)
 
     user_shape = (kgrid.Nx, kgrid.Ny)
     p0 = _get(source, "p0", None)

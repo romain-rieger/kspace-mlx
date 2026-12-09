@@ -37,7 +37,7 @@ def sound_speed_ref(value, sound_speed):
         if value == "mean":
             return float(c.mean())
         raise ValueError(f"medium.sound_speed_ref: unknown keyword {value!r} (expected 'max', 'min' or 'mean')")
-    return float(value)
+    return float(np.ravel(value)[0]) if np.size(value) == 1 else float(value)
 
 
 def staggered_density(rho0, axis):
@@ -112,6 +112,9 @@ def _field(value, name, shape, positive=True):
 
 def prepare_medium(medium, shape):
     """Check ``medium`` (k-Wave fields) for a user grid of ``shape``; return :class:`Medium`."""
+    for name, phase in (("BonA", "Phase 7 (nonlinearity)"), ("alpha_sign", "Phase 7 (power-law absorption)")):
+        if _get(medium, name) is not None:
+            raise NotImplementedError(f"medium.{name} is not supported yet: planned for {phase}")
     c0 = _field(_get(medium, "sound_speed"), "sound_speed", shape)
     rho0 = _field(_get(medium, "density"), "density", shape)
     alpha = _get(medium, "alpha_coeff")

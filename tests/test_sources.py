@@ -141,3 +141,14 @@ def test_p0_and_time_varying_pressure_source_are_exclusive():
     p0[20, 20] = 1.0
     with pytest.raises(ValueError, match="source.p0 and source.p"):
         _run("numpy", {"p0": p0, "p_mask": mask, "p": np.ones((1, 3))}, mask, Nt=5)
+
+
+def test_dirichlet_pressure_on_absorbing_cells_warns():
+    """/ship review (Phase 3): with Stokes absorption, p = c0^2 (rho_x + rho_y + tau rho0 div u) at a
+    Dirichlet point, so p differs from the imposed signal where alpha_coeff > 0 (k-Wave behaves the same)."""
+    kgrid = _grid(Nt=5)
+    mask = _mask([(10, 10)])
+    medium = {"sound_speed": 1500.0, "density": 1000.0, "alpha_coeff": 1.0, "alpha_mode": "stokes"}
+    source = {"p_mask": mask, "p": np.zeros((1, 5)), "p_mode": "dirichlet"}
+    with pytest.warns(UserWarning, match="alpha_coeff > 0"):
+        kspace_first_order_2d(kgrid, medium, source, {"mask": mask}, pml_size=4)

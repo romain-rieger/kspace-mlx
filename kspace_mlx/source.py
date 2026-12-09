@@ -21,7 +21,9 @@ Scaling, applied once on the host in float64 (N = 2 dimensions):
   for both directions, as in k-Wave); the result is a mass source added to
   each split density ``rho_x`` and ``rho_y``;
 * pressure, dirichlet: ``p / (N c0^2)``, written into ``rho_x`` and ``rho_y``,
-  so that ``p = c0^2 (rho_x + rho_y)`` equals the signal at the masked points;
+  so that ``p = c0^2 (rho_x + rho_y)`` equals the signal at the masked points
+  (where ``alpha_coeff > 0``, the Stokes term ``c0^2 tau rho0 div u`` is added
+  to it, as in k-Wave; the solver warns);
 * velocity, additive modes: ``ux * 2 c0 dt / dx``, ``uy * 2 c0 dt / dy``;
   dirichlet: unscaled, written into the staggered velocity.
 

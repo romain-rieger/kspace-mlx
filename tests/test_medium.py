@@ -76,3 +76,19 @@ def test_sound_speed_ref():
     assert sound_speed_ref(1550, c) == 1550.0
     with pytest.raises(ValueError, match="sound_speed_ref"):
         sound_speed_ref("median", c)
+
+
+@pytest.mark.parametrize("field", ["BonA", "alpha_sign"])
+def test_unsupported_medium_fields_raise(field):
+    """/ship review (Phase 3): k-Wave fields not implemented yet must not be ignored silently."""
+    with pytest.raises(NotImplementedError, match=field):
+        prepare_medium({"sound_speed": 1500.0, "density": 1000.0, field: 5.0}, (8, 8))
+
+
+def test_sound_speed_ref_from_a_size_one_array():
+    """/ship review (Phase 3): a value read from a k-Wave HDF5 file is a (1, 1) array."""
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert sound_speed_ref(np.array([[1450.0]]), np.full((4, 4), 1500.0)) == 1450.0
