@@ -24,6 +24,7 @@ import numpy as np
 from .backend import get_backend
 from .filters import smooth
 from .grid import KGrid
+from .medium import _get
 from .pml import pml_profile
 from .radial import RadialOperators, mirror
 from .solver2d import PML_ALPHA_DEFAULT, PML_SIZE_DEFAULT, _pair, check_inputs, time_loop
@@ -38,16 +39,27 @@ def smooth_p0_axisymmetric(p0):
     return smooth(mirror(get_backend("numpy"), p0, "p"), restore_max=True)[:, : p0.shape[1]]
 
 
+MEDIUM_FIELDS = (
+    "sound_speed", "density", "alpha_coeff", "alpha_power", "alpha_mode", "alpha_filter",
+    "alpha_sign", "sound_speed_ref", "BonA",
+)
+
+
 def _axisymmetric_medium(medium):
-    """Medium fields as ``kspaceFirstOrderAS`` reads them: ``alpha_coeff`` selects Stokes."""
-    fields = dict(medium) if isinstance(medium, dict) else {k: v for k, v in vars(medium).items()}
-    mode = fields.get("alpha_mode")
-    if mode is not None and mode != "stokes":
-        raise ValueError(
-            f"medium.alpha_mode = {mode!r} is not supported by the axisymmetric code (Stokes absorption only)"
-        )
-    if fields.get("alpha_coeff") is not None:
-        fields["alpha_mode"] = "stokes"
+    """Medium fields as ``kspaceFirstOrderAS`` reads them (``kspaceFirstOrder_inputChecking.m``):
+    ``alpha_coeff`` or ``alpha_power`` selects the absorbing branch, which is Stokes only;
+    ``alpha_mode`` without any absorption field is ignored. ``medium`` is a dict or any object
+    with k-Wave attributes, as in the 2D solver."""
+    fields = {k: _get(medium, k) for k in MEDIUM_FIELDS if _get(medium, k) is not None}
+    if "alpha_coeff" in fields or "alpha_power" in fields:
+        mode = fields.get("alpha_mode")
+        if mode is not None and mode != "stokes":
+            raise ValueError(
+                f"medium.alpha_mode = {mode!r} is not supported by the axisymmetric code (Stokes absorption only)"
+            )
+        fields["alpha_mode"] = "stokes"  # prepare_medium then requires alpha_coeff, as k-Wave does
+    else:
+        fields.pop("alpha_mode", None)
     return fields
 
 
@@ -86,7 +98,7 @@ def kspace_first_order_as(
     pml_x_alpha, pml_y_alpha = _pair(pml_alpha, float)
     if pml_x_size < 0 or pml_y_size < 0:
         raise ValueError(f"pml_size must be >= 0 (got {(pml_x_size, pml_y_size)})")
-    if pml_inside and (2 * pml_x_size >= kgrid.Nx or pml_y_size >= kgrid.Ny):
+    if pml_inside and (2 * pml_x_size > kgrid.Nx or pml_y_size > kgrid.Ny):
         raise ValueError(
             f"pml_size = {(pml_x_size, pml_y_size)} does not fit in a {kgrid.Nx} x {kgrid.Ny} grid with "
             "pml_inside=True (axisymmetric: 2 * pml_x < Nx and pml_y < Ny)"

@@ -55,12 +55,41 @@ def test_alpha_coeff_alone_selects_stokes():
                               {"p0": _p0()}, _sensor(), **kw)
 
 
-@pytest.mark.parametrize("pml_size", [(24, 4), (4, 24)])
+@pytest.mark.parametrize("pml_size", [(25, 4), (4, 25)])
 def test_pml_inside_must_fit(pml_size):
-    """S1: PML inside needs 2 pml_x < Nx and pml_y < Ny (radial PML on the outer side only)."""
+    """S1: PML inside needs 2 pml_x <= Nx and pml_y <= Ny, as kspaceFirstOrder_inputChecking.m
+    (radial PML on the outer side only). Limit corrected after the Phase 4 /ship review (finding 3:
+    k-Wave rejects only 2 pml_x > Nx or pml_y > Ny)."""
     with pytest.raises(ValueError, match="pml_size"):
         kspace_first_order_as(_grid(), WATER, {"p0": _p0()}, _sensor(), pml_size=pml_size)
-    kspace_first_order_as(_grid(), WATER, {"p0": _p0()}, _sensor(), pml_size=(4, 23))
+    for fits in ((24, 4), (4, 24)):
+        kspace_first_order_as(_grid(), WATER, {"p0": _p0()}, _sensor(), pml_size=fits)
+
+
+def test_medium_as_an_object_with_attributes():
+    """/ship finding 1: the medium may be any object with k-Wave attributes, as in the 2D solver."""
+    from collections import namedtuple
+
+    class Water:
+        sound_speed = 1500.0
+        density = 1000.0
+
+    ref = kspace_first_order_as(_grid(), WATER, {"p0": _p0()}, _sensor(), pml_size=4)["p"]
+    nt = namedtuple("Medium", "sound_speed density")(1500.0, 1000.0)
+    for medium in (nt, Water()):
+        p = kspace_first_order_as(_grid(), medium, {"p0": _p0()}, _sensor(), pml_size=4)["p"]
+        assert np.array_equal(p, ref)
+
+
+def test_absorption_fields_follow_kwave():
+    """/ship finding 2: as kspaceFirstOrder_inputChecking.m, alpha_power alone selects the absorbing
+    (Stokes) branch, which then needs alpha_coeff; alpha_mode without any absorption field is ignored."""
+    with pytest.raises(ValueError, match="alpha_coeff"):
+        kspace_first_order_as(_grid(), {**WATER, "alpha_power": 1.5}, {"p0": _p0()}, _sensor(), pml_size=4)
+    ref = kspace_first_order_as(_grid(), WATER, {"p0": _p0()}, _sensor(), pml_size=4)["p"]
+    p = kspace_first_order_as(_grid(), {**WATER, "alpha_mode": "no_dispersion"}, {"p0": _p0()}, _sensor(),
+                              pml_size=4)["p"]
+    assert np.array_equal(p, ref)
 
 
 def test_radial_pml_and_expansion_on_the_outer_side_only():
