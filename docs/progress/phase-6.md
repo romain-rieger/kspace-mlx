@@ -62,6 +62,8 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 
 | Date | Test | Red (reason of failure) | Green (key number) | Commit |
 |---|---|---|---|---|
+| 2026-12-09 | S1–S3 tests/test_sylgard_case.py (water properties, operating point, FFT-friendly sizes, case layout ×4 geometries, reference case) | ModuleNotFoundError: examples.sylgard_absorber (new module); one expected value of my own test wrong (100 + 20 = 120 is already FFT-friendly), replaced by (101, 20) → 105 before the first green | 11 passed; production case dx 0.1 mm: 1985 × 250, Nt 17 115; P(165 mVpp) = 3.5797 W, u0 = 0.0867 m/s | see next commit |
+| 2026-12-09 | S4 builder vs Romain's `lancer_cas.m` inputs (local check, dx 0.3 mm, `romain_2026_12` preset, 4 geometries + REF20) | – | material map, c, ρ, α, u_mask, p_mask, sensor mask, dt, Nt, z: difference 0; ux 1.9e-16 (relative) | – |
 
 ## 3. Decisions taken during the phase
 
