@@ -1,6 +1,6 @@
 # Phase 5 — Benchmarks and optimisation
 
-Status: plan written
+Status: stopped on B2/B3 tolerance (see §3), waiting for Romain
 Branch: `phase-5-benchmarks`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -43,8 +43,16 @@ Baseline measured before writing the plan (scratch script, target size, ux sourc
 
 | Date | Test | Red (reason of failure) | Green (key number) | Commit |
 |---|---|---|---|---|
+| 2026-12-09 | B1 test_case_runs_and_reports, test_target_case_has_the_target_size, test_export_holds_the_inputs | ModuleNotFoundError benchmarks.run | 8 passed; baseline mlx as_target 23.4 ms/step (10.1 min for 26 000 steps, 1.7 GiB), as_water 3.1, cart2d 7.7; numpy as_target 266 ms/step | 35aefda |
+| 2026-12-09 | B6 k-Wave timings (`matlab/bench_as.m`, slope between 100 and 300 steps) | – | as_target single 58–86 ms/step, double 55–79 ms/step (3 runs, noisy); as_water single 17.2, double 20.3; cart2d single 18.6, double 21.5 | see next commit |
+| 2026-12-09 | B2/B3 test_optimised_step_reproduces_the_reference_path (AXIAL_FFT_FIRST) | AttributeError: no AXIAL_FFT_FIRST | **not green**: numpy 1.3e-14–2.4e-14 > 1e-14, mlx 1.2e-5 > 1e-5 (axisymmetric); stop (§3) | uncommitted |
 
 ## 3. Decisions taken during the phase
+
+- Paired real FFTs (two real fields in one complex FFT, Hermitian multipliers at the Nyquist bins): implemented and measured, then **dropped**. On the GPU the extra element-wise work (splitting the spectra with Z(-k)) costs as much as the FFT saved: as_target 20.3 → 20.8 ms/step, cart2d 6.3 → 6.6 ms/step. Not committed.
+- Profile of one step at the target size (mlx, 2040 × 1080 mirrored grid): a 2D complex FFT costs 1.2–1.5 ms, of which 0.96 ms along x and 0.5 ms along r; each element-wise pass on the mirrored grid 0.4–0.7 ms (memory bound). grad_p 5.5 ms, div_u 11 ms. `mx.compile` of a simplified step: 15.9 → 14.6 ms (−8 %).
+- Axial FFT first (`radial.AXIAL_FFT_FIRST`): the x-FFT is taken on Nx × Ny before mirroring, and the inverse after truncation (linear maps on different axes commute). as_target 19.8 → 13.0–13.7 ms/step (−33 %), as_water 2.3 → 1.5 ms/step. Validation unchanged in substance: AS1 and AS3 pass (AS3 mlx e_inf 6.2e-5, numpy 1.2e-13; 11 validation tests passed).
+- **Stop (CLAUDE.md, "When to stop"): B2/B3 fail on the tolerances written in this plan.** On the 120-step axisymmetric case of `tests/test_optimisations.py`, the optimised path differs from the reference path by 1.3e-14 to 2.4e-14 (numpy, limit 1e-14) and 1.2e-5 (mlx `p_final`, limit 1e-5). One application of an operator differs by 4e-16 (numpy) and 2e-7 (mlx); the difference grows with the number of steps (rounding accumulation, as for any reordering of floating-point operations). The tolerances 1e-14 / 1e-5 were set by me in this plan without a measured floor. Proposal for Romain: B2 `1e-12` and B3 `1e-4` over 120 steps (two orders of magnitude below the validation tolerances 1e-6 / 1e-3, about 50× above the measured differences), or a per-operator test (single application, 1e-14 / 1e-6) plus the unchanged validation tests.
 
 ## 4. Phase report (bilan)
 (written at the end of the phase)
