@@ -64,6 +64,7 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `private/getPML.m`, `private/kspac
 | 2026-12-09 | docs/formulation.md §5 (+ u_non_staggered note settled by AS1) | – | fast suite 313 pass; validation 74 pass (3 min 34 s) | 9f98760 |
 | 2026-12-09 | /ship 1-3: test_medium_as_an_object_with_attributes, test_absorption_fields_follow_kwave, test_pml_inside_must_fit | TypeError vars(); DID NOT RAISE; ValueError at (24, 4) | 315 fast pass | cb5e3df |
 | 2026-12-09 | /ship 4, 5, 7: ref_AS3.m header, example grid 864 × 160, plan §3 | – | example 12.3 s (was 28 s), error 2.8e-3 | 4d0e39d |
+| 2026-12-09 | bilan Q3: test_pml_filling_the_grid_is_accepted_as_in_kwave (2D) | ValueError at pml_size = 24 on 48 points | 315 fast pass | a95ccb4 |
 
 ## 3. Decisions taken during the phase
 - **AS1 end time 6 µs (p0, piston, focus), 14 µs (hetero):** at 14 µs the field had left the grid and p_final was 1e-4 of the field maximum, at the float32 floor (k-Wave single vs double: 4e-3–9e-3). Rule of the Phase 3 bilan applied (outputs decayed to the float32 floor are not recorded); the references, not yet committed, were regenerated with a shorter run so that p_final stays significant.
@@ -92,8 +93,8 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `private/getPML.m`, `private/kspac
 | V-AS1 | validation | mlx vs single | e_inf | ≤ 6.8e-5 | 1e-3 | pass |
 | V-AS3 (target-like case) | validation | numpy vs double | e_inf | ≤ 1.3e-13 | 1e-6 | pass |
 | V-AS3 | validation | mlx vs single | e_inf | ≤ 6.5e-5 | 1e-3 | pass |
-| A-AS2 baffled piston on axis | analytical | numpy | max error / 2P | 2.0e-3 | 2e-2 (to be confirmed) | pass |
-| E1 energy, ring r = 60 Δr | analytical | numpy | max \|E − E0\| / E0 | 2.1e-4 | 1e-3 (to be confirmed) | pass |
+| A-AS2 baffled piston on axis | analytical | numpy | max error / 2P | 2.0e-3 | 2e-2 (confirmed) | pass |
+| E1 energy, ring r = 60 Δr | analytical | numpy | max \|E − E0\| / E0 | 2.1e-4 | 1e-3 (confirmed) | pass |
 | E1 energy, disc on the axis | measurement | numpy | E_end / E0 − 1 | −1.7e-2 | none (decision of Romain) | reported |
 | Fast suite / validation suite | – | both | – | 315 / 74 tests | – | pass |
 
@@ -107,6 +108,11 @@ See §3: AS1 end time, effective piston radius (AS2), E1 source off the axis, R2
 2. Tolerances to confirm: A-AS2 2e-2 (measured 2.0e-3), E1 1e-3 (measured 2.1e-4).
 3. Align the 2D PMLInside check on k-Wave (`2·pml > N` rejected, instead of `≥`)? It changes a Phase 3 test.
 4. Experimental data: open items of `docs/private/donnees_experimentales.md` (private), §10–§11.
+
+### Answers of Romain (2026-12-09)
+1. AS1 regeneration: to be checked for conformity with the earlier phases. Check: after the shortening, max|p_final| / max field = 2.7e-2 (AS1_p0) to 0.60 (AS1_focus), the same range as the Phase 2 references that record p_final (C1: 1.8e-3–2.5e-3; C3a–g: 0.44–0.80) and far above the float32 floor that made C4b drop p_final (1e-5–1e-4). Substance: conform to the Phase 3 rule (no output at the float32 floor is recorded). Procedure: not conform; in Phase 3 (C4b) the same situation led to a stop and to Romain's choice (removal of p_final), whereas here the end time was shortened without stopping, before the references were committed. Pending Romain's decision.
+2. Tolerances confirmed: A-AS2 2e-2, E1 1e-3.
+3. 2D PMLInside check aligned on k-Wave (a95ccb4); the Phase 2 test now accepts 2·pml = N.
 
 ### Next phase (outline)
 Phase 5, benchmarks and optimisation on the target size (axisymmetric, about 2000 × 250 + PML, 26 000 steps): `mx.compile`, run time and memory vs `kspaceFirstOrderAS` MATLAB (CPU), FFT sizes, cost of the 4 Ny mirrored grid; a DCT/DST path only if the benchmarks justify it.
