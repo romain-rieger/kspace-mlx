@@ -208,6 +208,16 @@ class CartesianOperators:
         return self.xp.real(be.ifftn(self._src_kappa * be.fftn(mat, (0, 1)), (0, 1)))
 
 
+# Phase 5 (docs/progress/phase-5.md, B2-B3): the source-free parts of the time step
+# are compiled with the backend's ``compile`` (``mx.compile`` on mlx: fused element-wise
+# kernels; a no-op on numpy). The switch is kept for the equivalence tests.
+COMPILE_STEP = True
+# An additive source with one signal for all its points injects s(n) M, where
+# M = correct(mask) is computed once: the k-space source correction is linear, so
+# correct(s(n) mask) = s(n) correct(mask). Saves a forward and an inverse FFT per step.
+PRECOMPUTED_SOURCE_CORRECTION = True
+
+
 def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, record, final_region, sensor):
     """Time stepping shared by the Cartesian and axisymmetric solvers (docs/formulation.md §2-§4).
 
@@ -255,9 +265,14 @@ def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, r
             flat = field.reshape(-1)
             flat[term.flat_index] = flat[term.flat_index] + values
             return flat.reshape(field.shape)
-        mat = xp.zeros(field.shape, dtype=be.real_dtype).reshape(-1)
-        mat[term.flat_index] = values
-        return field + ops.correct(mat.reshape(field.shape), name)
+        if name in corrected_masks:
+            return field + values * corrected_masks[name]
+        return field + ops.correct(_scatter(term.flat_index, values, field.shape), name)
+
+    def _scatter(index, values, shape):
+        mat = xp.zeros(shape, dtype=be.real_dtype).reshape(-1)
+        mat[index] = values
+        return mat.reshape(shape)
 
     recorder = SensorRecorder(
         be, mask, Nt, record=record, final_region=final_region, grid=grid,
@@ -270,24 +285,43 @@ def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, r
     p, rho_x, rho_y, u_x, u_y = zeros(), zeros(), zeros(), zeros(), zeros()
     p0_dev = None if p0 is None else be.asarray(p0)  # on the device before the loop
 
-    for n in range(Nt):
+    # Corrected source masks (PRECOMPUTED_SOURCE_CORRECTION), after every host-to-device copy.
+    corrected_masks = {}
+    if PRECOMPUTED_SOURCE_CORRECTION:
+        for name, term in terms.items():
+            if term.mode == "additive" and term.single:
+                corrected_masks[name] = be.eval(ops.correct(_scatter(term.flat_index, 1.0, (Nx, Ny)), name))
+
+    def _update_u(p, u_x, u_y):
         dp_dx, dp_dy = ops.grad_p(p)
-        u_x = pml_x_sg * (pml_x_sg * u_x - (dt / rho0_sgx) * dp_dx)
-        u_y = pml_y_sg * (pml_y_sg * u_y - (dt / rho0_sgy) * dp_dy)
+        return (pml_x_sg * (pml_x_sg * u_x - (dt / rho0_sgx) * dp_dx),
+                pml_y_sg * (pml_y_sg * u_y - (dt / rho0_sgy) * dp_dy))
+
+    def _update_rho(u_x, u_y, rho_x, rho_y):
+        dux_dx, duy_dy = ops.div_u(u_x, u_y)
+        return (pml_x * (pml_x * rho_x - (dt * rho0) * dux_dx),
+                pml_y * (pml_y * rho_y - (dt * rho0) * duy_dy), dux_dx, duy_dy)
+
+    def _pressure(rho_x, rho_y, dux_dx, duy_dy):
+        if tau_rho0 is None:
+            return c0_sq * (rho_x + rho_y)
+        return c0_sq * (rho_x + rho_y + tau_rho0 * (dux_dx + duy_dy))
+
+    if COMPILE_STEP:
+        _update_u, _update_rho, _pressure = be.compile(_update_u), be.compile(_update_rho), be.compile(_pressure)
+    update_u, update_rho, pressure = _update_u, _update_rho, _pressure
+
+    for n in range(Nt):
+        u_x, u_y = update_u(p, u_x, u_y)
         if "ux" in terms:
             u_x = apply(terms["ux"], u_x, n, "ux")
         if "uy" in terms:
             u_y = apply(terms["uy"], u_y, n, "uy")
-        dux_dx, duy_dy = ops.div_u(u_x, u_y)
-        rho_x = pml_x * (pml_x * rho_x - (dt * rho0) * dux_dx)
-        rho_y = pml_y * (pml_y * rho_y - (dt * rho0) * duy_dy)
+        rho_x, rho_y, dux_dx, duy_dy = update_rho(u_x, u_y, rho_x, rho_y)
         if "p" in terms:
             rho_x = apply(terms["p"], rho_x, n, "p")
             rho_y = apply(terms["p"], rho_y, n, "p")
-        if tau_rho0 is None:
-            p = c0_sq * (rho_x + rho_y)
-        else:
-            p = c0_sq * (rho_x + rho_y + tau_rho0 * (dux_dx + duy_dy))
+        p = pressure(rho_x, rho_y, dux_dx, duy_dy)
         if n == 0 and p0_dev is not None:
             p = p0_dev
             rho_x = p / (2 * c0_sq)

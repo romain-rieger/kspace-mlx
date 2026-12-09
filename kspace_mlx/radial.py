@@ -20,6 +20,12 @@ from .source import source_kappa
 
 import numpy as np
 
+# Phase 5 (docs/progress/phase-5.md, B2-B3): FFT along x on the Nx x Ny field, before
+# the mirroring along r (forward) and after the truncation to Ny columns (inverse).
+# Both maps are linear and act on different axes, so they commute; the x-FFTs then
+# work on a quarter of the points. The switch is kept for the equivalence tests.
+AXIAL_FFT_FIRST = True
+
 
 def mirror(be, f, kind):
     """Extend ``f`` (Nx, Ny) to (Nx, 4 Ny) with the WSWA symmetry of ``kind``.
@@ -67,10 +73,16 @@ class RadialOperators:
         self._src_kappa = None
 
     def _back(self, f_k):
-        return self.xp.real(self.be.ifftn(f_k, (0, 1)))[:, : self.Ny]
+        be = self.be
+        if AXIAL_FFT_FIRST:
+            return self.xp.real(be.ifft(be.ifft(f_k, 1)[:, : self.Ny], 0))
+        return self.xp.real(be.ifftn(f_k, (0, 1)))[:, : self.Ny]
 
     def _fft(self, f, kind):
-        return self.be.fftn(mirror(self.be, f, kind), (0, 1))
+        be = self.be
+        if AXIAL_FFT_FIRST:
+            return be.fft(mirror(be, be.fft(f, 0), kind), 1)
+        return be.fftn(mirror(be, f, kind), (0, 1))
 
     def grad_p(self, p):
         p_k = self._fft(p, "p")
