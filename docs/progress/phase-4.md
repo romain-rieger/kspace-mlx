@@ -73,4 +73,40 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `private/getPML.m`, `private/kspac
 - **/ship review (2026-12-09), 7 findings:** 1–3 fixed (medium given as an object; `alpha_power` alone and `alpha_mode` alone handled as in k-Wave; PMLInside limit as in k-Wave, which required changing the limit tested in S1); 4: `ref_AS3.m` header corrected (effective piston Ø 29.1 mm, cylinder Ø 30.3 mm by the AS2 rule; reference unchanged); 5: example grid made FFT-friendly; 6: AS1 reference regeneration submitted to Romain in the bilan; 7: this entry and the status line. The 2D solver keeps its stricter PML check (`2·pml ≥ N` rejected, test of Phase 3): aligning it on k-Wave would change a test of an earlier phase, so it is an open question of the bilan.
 
 ## 4. Phase report (bilan)
-(written at the end of the phase)
+
+### What was built
+- `kspace_mlx/radial.py`: WSWA-FFT mirroring (`mirror`, kinds p / u_r / u_r over r) and `RadialOperators` (gradient, divergence with the u_r/r term, κ and staggering on the 4 Ny grid).
+- `kspace_mlx/solver_as.py`: `kspace_first_order_as`, equivalent to `kspaceFirstOrderAS` (`RadialSymmetry='WSWA-FFT'`) with every Phase 2–3 feature, PML inside or outside (radial PML on the outer side only), p0 smoothing on the mirrored grid; `smooth_p0_axisymmetric`.
+- `kspace_mlx/solver2d.py` refactored: `check_inputs`, `CartesianOperators`, `time_loop` shared by both solvers.
+- `examples/piston_axisymmetric.py`: 28.575 mm piston in water, on-axis field vs the exact solution.
+- `docs/formulation.md` §5 rewritten (conventions settled, effective piston radius, energy near the axis).
+
+### Tests
+| Test | Type | Backend | Metric | Value | Tolerance | Status |
+|---|---|---|---|---|---|---|
+| R1 band-limited gradient | unit | numpy / mlx | e_rel | exact to 1e-12 / 1e-5 | 1e-12 / 1e-5 | pass |
+| R2 WSWA-FFT vs modal expansion | unit | numpy | e_rel | ≤ 6e-15 | 1e-12 | pass |
+| R3 mirror symmetries | unit | numpy | exact | exact | exact | pass |
+| S1–S3 input checks, PML, expansion, p0 smoothing | unit | numpy | S3 vs k-Wave | < 1e-14 | 1e-14 | pass |
+| V-AS1 (p0, piston, focus, hetero) | validation | numpy vs double | e_inf | ≤ 1.3e-10 | 1e-6 | pass |
+| V-AS1 | validation | mlx vs single | e_inf | ≤ 6.8e-5 | 1e-3 | pass |
+| V-AS3 (target-like case) | validation | numpy vs double | e_inf | ≤ 1.3e-13 | 1e-6 | pass |
+| V-AS3 | validation | mlx vs single | e_inf | ≤ 6.5e-5 | 1e-3 | pass |
+| A-AS2 baffled piston on axis | analytical | numpy | max error / 2P | 2.0e-3 | 2e-2 (to be confirmed) | pass |
+| E1 energy, ring r = 60 Δr | analytical | numpy | max \|E − E0\| / E0 | 2.1e-4 | 1e-3 (to be confirmed) | pass |
+| E1 energy, disc on the axis | measurement | numpy | E_end / E0 − 1 | −1.7e-2 | none (decision of Romain) | reported |
+| Fast suite / validation suite | – | both | – | 315 / 74 tests | – | pass |
+
+Example (mlx): 3034 steps on 864 × 160 (PML included) in 12.3 s; fitted plane-wave amplitude 73.7 kPa vs ρ0c0u0 = 73.8 kPa; on-axis error 2.8e-3.
+
+### Deviations and decisions
+See §3: AS1 end time, effective piston radius (AS2), E1 source off the axis, R2 method, /ship fixes.
+
+### Open questions for Romain
+1. AS1 references regenerated with a shorter end time before their first commit (§3, /ship finding 6): confirm that the Phase 3 rule covers this case.
+2. Tolerances to confirm: A-AS2 2e-2 (measured 2.0e-3), E1 1e-3 (measured 2.1e-4).
+3. Align the 2D PMLInside check on k-Wave (`2·pml > N` rejected, instead of `≥`)? It changes a Phase 3 test.
+4. Experimental data: open items of `docs/private/donnees_experimentales.md` (private), §10–§11.
+
+### Next phase (outline)
+Phase 5, benchmarks and optimisation on the target size (axisymmetric, about 2000 × 250 + PML, 26 000 steps): `mx.compile`, run time and memory vs `kspaceFirstOrderAS` MATLAB (CPU), FFT sizes, cost of the 4 Ny mirrored grid; a DCT/DST path only if the benchmarks justify it.
