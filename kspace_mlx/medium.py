@@ -53,12 +53,16 @@ def staggered_density(rho0, axis):
     return out
 
 
-def extend(mat, pad_x, pad_y):
-    """Extend a medium map by ``pad_x`` / ``pad_y`` points on each side, replicating its edges."""
+def extend(mat, pad_x, pad_y, outer_y_only=False):
+    """Extend a medium map by ``pad_x`` / ``pad_y`` points on each side, replicating its edges.
+
+    ``outer_y_only=True``: along y, only after the last column (radial axis of the
+    axisymmetric solver, k-Wave ``expandMatrix`` with ``[pml_x, pml_x, 0, pml_y]``).
+    """
     mat = np.asarray(mat, dtype=float)
     if mat.ndim == 0:
         return float(mat)
-    return np.pad(mat, ((pad_x, pad_x), (pad_y, pad_y)), mode="edge")
+    return np.pad(mat, ((pad_x, pad_x), (0 if outer_y_only else pad_y, pad_y)), mode="edge")
 
 
 @dataclass
@@ -77,12 +81,12 @@ class Medium:
             return None
         return -2 * db2neper(self.alpha_coeff, 2) * np.asarray(self.c0)
 
-    def extended(self, pad_x, pad_y):
+    def extended(self, pad_x, pad_y, outer_y_only=False):
         """The same medium extended under an external PML (edge replication)."""
         return Medium(
-            extend(self.c0, pad_x, pad_y),
-            extend(self.rho0, pad_x, pad_y),
-            None if self.alpha_coeff is None else extend(self.alpha_coeff, pad_x, pad_y),
+            extend(self.c0, pad_x, pad_y, outer_y_only),
+            extend(self.rho0, pad_x, pad_y, outer_y_only),
+            None if self.alpha_coeff is None else extend(self.alpha_coeff, pad_x, pad_y, outer_y_only),
             self.c_ref,
         )
 

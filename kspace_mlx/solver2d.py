@@ -87,42 +87,13 @@ def kspace_first_order_2d(
     points in MATLAB column-major order.
     """
     be = get_backend(backend) if isinstance(backend, str) else backend
-    xp = be.xp
 
     if kgrid.dt is None or kgrid.Nt is None:
         raise ValueError("kgrid.dt and kgrid.Nt must be set (make_time or set_time)")
     dt, Nt = kgrid.dt, kgrid.Nt
 
-    med = prepare_medium(medium, (kgrid.Nx, kgrid.Ny))
+    med, p0, mask, record, source_masks = check_inputs(kgrid, medium, source, sensor)
     c_ref = med.c_ref
-    if med.alpha_coeff is not None and _get(source, "p_mode", None) == "dirichlet":
-        p_mask = _get(source, "p_mask", None)
-        alpha = np.broadcast_to(np.asarray(med.alpha_coeff, dtype=float), (kgrid.Nx, kgrid.Ny))
-        p_mask = None if p_mask is None else np.asarray(p_mask, dtype=bool)
-        if p_mask is not None and p_mask.shape == alpha.shape and np.any(alpha[p_mask] > 0):
-            warnings.warn(
-                "Dirichlet pressure source on cells with alpha_coeff > 0: the Stokes term c0^2 tau rho0 div u "
-                "is added to the imposed pressure there (as in k-Wave); set alpha_coeff = 0 on a free surface "
-                "(docs/formulation.md §4)", UserWarning, stacklevel=2)
-
-    user_shape = (kgrid.Nx, kgrid.Ny)
-    p0 = _get(source, "p0", None)
-    p0 = None if p0 is None else np.asarray(p0, dtype=float)
-    mask = np.asarray(_get(sensor, "mask")) != 0
-    record = _get(sensor, "record", ("p",))
-    record = (record,) if isinstance(record, str) else tuple(record)
-    if mask.shape != user_shape or (p0 is not None and p0.shape != user_shape):
-        raise ValueError(f"source.p0 and sensor.mask must have shape {user_shape}")
-    if p0 is not None and _get(source, "p", None) is not None:
-        raise ValueError("source.p0 and source.p can't be defined in the same simulation (as in k-Wave)")
-    source_masks = {}
-    for name in ("p_mask", "u_mask"):
-        m = _get(source, name, None)
-        if m is not None:
-            m = np.asarray(m) != 0
-            if m.shape != user_shape:
-                raise ValueError(f"source.{name} must have shape {user_shape}")
-            source_masks[name] = m
 
     pml_x_size, pml_y_size = _pair(pml_size, int)
     pml_x_alpha, pml_y_alpha = _pair(pml_alpha, float)
@@ -164,6 +135,41 @@ def kspace_first_order_2d(
     )
     return time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, record, final_region, sensor)
 
+
+
+def check_inputs(kgrid, medium, source, sensor):
+    """Check the user inputs on the user grid; return ``(medium, p0, mask, record, source_masks)``."""
+    med = prepare_medium(medium, (kgrid.Nx, kgrid.Ny))
+    if med.alpha_coeff is not None and _get(source, "p_mode", None) == "dirichlet":
+        p_mask = _get(source, "p_mask", None)
+        alpha = np.broadcast_to(np.asarray(med.alpha_coeff, dtype=float), (kgrid.Nx, kgrid.Ny))
+        p_mask = None if p_mask is None else np.asarray(p_mask, dtype=bool)
+        if p_mask is not None and p_mask.shape == alpha.shape and np.any(alpha[p_mask] > 0):
+            warnings.warn(
+                "Dirichlet pressure source on cells with alpha_coeff > 0: the Stokes term c0^2 tau rho0 div u "
+                "is added to the imposed pressure there (as in k-Wave); set alpha_coeff = 0 on a free surface "
+                "(docs/formulation.md §4)", UserWarning, stacklevel=3)
+
+    user_shape = (kgrid.Nx, kgrid.Ny)
+    p0 = _get(source, "p0", None)
+    p0 = None if p0 is None else np.asarray(p0, dtype=float)
+    mask = np.asarray(_get(sensor, "mask")) != 0
+    record = _get(sensor, "record", ("p",))
+    record = (record,) if isinstance(record, str) else tuple(record)
+    if mask.shape != user_shape or (p0 is not None and p0.shape != user_shape):
+        raise ValueError(f"source.p0 and sensor.mask must have shape {user_shape}")
+    if p0 is not None and _get(source, "p", None) is not None:
+        raise ValueError("source.p0 and source.p can't be defined in the same simulation (as in k-Wave)")
+    source_masks = {}
+    for name in ("p_mask", "u_mask"):
+        m = _get(source, name, None)
+        if m is not None:
+            m = np.asarray(m) != 0
+            if m.shape != user_shape:
+                raise ValueError(f"source.{name} must have shape {user_shape}")
+            source_masks[name] = m
+
+    return med, p0, mask, record, source_masks
 
 class CartesianOperators:
     """Spectral operators of the 2D Cartesian scheme (periodic FFTs), with kappa applied.
