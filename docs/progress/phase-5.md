@@ -1,6 +1,6 @@
 # Phase 5 — Benchmarks and optimisation
 
-Status: in progress
+Status: bilan written, waiting for `/ship` and Romain's review
 Branch: `phase-5-benchmarks`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -48,6 +48,8 @@ Baseline measured before writing the plan (scratch script, target size, ux sourc
 | 2026-12-09 | B2/B3 test_optimised_step_reproduces_the_reference_path (AXIAL_FFT_FIRST) | AttributeError: no AXIAL_FFT_FIRST | stopped (numpy 2.4e-14 > 1e-14, mlx 1.2e-5 > 1e-5), then green with the tolerances set by Romain: numpy 2.4e-14 < 1e-12, mlx 1.2e-5 < 1e-4; as_target 19.8 → 13.0–13.7 ms/step; AS1/AS3 validation pass | see next commit |
 | 2026-12-09 | B2/B3 test_optimised_step_reproduces_the_reference_path[COMPILE_STEP] | AttributeError: no COMPILE_STEP | difference 0.0 (numpy and mlx); interleaved A/B, 3 runs: as_target 17.6–17.9 → 16.1–16.6 ms/step, cart2d 8.6 → 7.3–7.9 ms/step, peak memory as_target 720–760 → 590–650 MiB; fast suite 330 passed, validation 74 passed | see next commit |
 | 2026-12-09 | B2/B3 test_optimised_step_reproduces_the_reference_path[PRECOMPUTED_SOURCE_CORRECTION] (+ case cartesian-sources: additive p with one signal, ux with one signal per point) | AttributeError: no PRECOMPUTED_SOURCE_CORRECTION | numpy 2.4e-14, mlx 9.6e-6; interleaved A/B, 3 runs: as_target 17.8–18.8 → 13.5–15.0 ms/step; fast suite 340 passed, validation 74 passed | see next commit |
+| 2026-12-09 | B5 benchmarks/precision_float32.py --field narrowband --nt 26000 (2048 × 1024, mlx, all optimisations on) | – | e_inf 3.9e-5 (10 000), 8.0e-5 (25 999), max 1.6e-4 (24 000) < 1e-3; 14.7 ms/step | – |
+| 2026-12-09 | B6 final series (interleaved, 3 runs each, optimisations off/on) and k-Wave rerun | – | see §4 | – |
 
 ## 3. Decisions taken during the phase
 
@@ -59,7 +61,63 @@ Baseline measured before writing the plan (scratch script, target size, ux sourc
 - Timing noise: the same build measured 13.0 ms/step (as_target) in one session and 17.9 ms/step two hours later (other load on the machine). Speed-ups are therefore measured as interleaved A/B runs in the same session; absolute times in the bilan come from one final series.
 - `mx.compile` is applied to the source-free parts of the step only (u update, rho update, pressure): source injection indexes the signal with the step number, which would retrace a compiled function at every step.
 - Profile with sensors and sources (as_target): the sensors cost nothing measurable (all outputs vs p_final only); the additive `ux` source cost 3–4 ms/step (a forward and an inverse FFT of the source matrix for the k-space source correction). For a source with one signal the correction is precomputed once (`PRECOMPUTED_SOURCE_CORRECTION`); sources with one signal per point keep the FFT path (Romain's planned per-point source will pay that cost: about 25 % at the target size).
+- Dirichlet source: scatter vs `where` on a mask, 82 350 air points at the target size: 0.31 vs 0.25 ms per call; not worth a change.
+- k-Wave C++ binary: not installed (no `binaries/` folder in the toolbox; `kspaceFirstOrderASC.m` exists and calls it). Building it on macOS needs the C++ sources and HDF5, FFTW and an OpenMP runtime (none installed with Homebrew). Installing system packages is outside the phase scope: question for Romain.
 - The precomputation is placed after the last host-to-device copy, so that `test_no_host_to_device_copy_inside_the_time_loop` (which takes the first FFT as the start of the loop) keeps its meaning; the test is unchanged.
 
 ## 4. Phase report (bilan)
-(written at the end of the phase)
+
+### What was built
+- `benchmarks/run.py`: harness, cases `as_target` (2000 × 250, dx 0.1 mm, PML 20 outside, piston + Sylgard cylinder + air, 26 000 steps), `as_water` (600 × 100, dx 0.3 mm), `cart2d` (1024²); JSON results in `benchmarks/results/` (not committed); `--export` writes the inputs for k-Wave.
+- `matlab/bench_as.m`: k-Wave timing on the exported inputs (slope between two step counts, which removes the set-up time).
+- Optimisations of the time step, each with a module switch kept for the equivalence tests:
+  - `radial.AXIAL_FFT_FIRST`: x-FFT on Nx × Ny before the radial mirroring;
+  - `solver2d.COMPILE_STEP`: `mx.compile` of the source-free parts of the step (`Backend.compile`, no-op on numpy);
+  - `solver2d.PRECOMPUTED_SOURCE_CORRECTION`: k-space correction of a single-signal additive source computed once.
+- Dropped after measurement: paired real FFTs (no gain on the GPU), `where` for Dirichlet sources.
+
+### Tests
+
+| Test | Type | Backend | Metric | Value | Tolerance | Status |
+|---|---|---|---|---|---|---|
+| B1 harness (3 tests, 3 cases) | unit | numpy, mlx | fields present, > 0 | – | exact | pass |
+| B2 optimised vs reference path (3 switches × 3 cases) | unit | numpy | max \|Δ\| / max \|ref\|, 120 steps | ≤ 2.4e-14 | 1e-12 (Romain) | pass |
+| B3 idem | unit | mlx | idem | ≤ 1.2e-5 | 1e-4 (Romain) | pass |
+| B4 validation suite (C1–C5s, AS1, AS3, F1t, A2) | validation | numpy, mlx | e_inf vs k-Wave | AS3 mlx 6.2e-5, numpy 1.2e-13 | 1e-3 / 1e-6 | 74 passed |
+| B5 float32, 2048 × 1024, 26 000 steps | analytical | mlx | e_inf(t) | max 1.6e-4 | 1e-3 | pass |
+| Fast suite | unit | numpy, mlx | – | – | – | 340 passed |
+
+### Benchmarks (MacBook Pro M5, 10 cores, 32 GB; ms per time step)
+
+| Case | kspace-mlx, Phase 4 code | kspace-mlx, Phase 5 | k-Wave 1.4.1 single | k-Wave double | Speed-up vs k-Wave single |
+|---|---|---|---|---|---|
+| as_target 2000 × 250 + PML | 23.4–25.5 | **11.6–15.1** | 58–90 | 55–113 | 4–8 |
+| as_target, 26 000 steps | 10.2–11.0 min | **5.0–6.6 min** | 25–39 min | 24–49 min | |
+| as_water 600 × 100 + PML | 2.9–3.0 | 1.4–2.0 | 17–24 | 20–21 | 9–17 |
+| cart2d 1024² | 7.6–8.1 | 6.4–8.4 | 18.6 | 21.5 | 2–3 |
+| numpy (float64, CPU), as_target | 266 | – | – | – | – |
+
+Peak memory (mlx allocator) at the target size: 1.09 GiB → 0.49–0.70 GiB. k-Wave memory not measured.
+All times vary by up to 30 % between series on this machine (other load); the Phase 4 / Phase 5 columns come from interleaved runs in one session, the k-Wave columns from 4 series (100 and 300 steps).
+
+### Deviations from the plan and decisions
+- B2/B3 tolerances: 1e-14 / 1e-5 in the plan, not met by rounding accumulation over 120 steps; stop, then **1e-12 / 1e-4 set by Romain** (§3).
+- The `cartesian-sources` case was added to the equivalence test (additive p source, ux with one signal per point) to cover both source paths.
+- Optimisation (d) "others suggested by the profile": the profile showed that the additive source costs 25 % of a step; it was optimised instead of further FFT work.
+- k-Wave C++ binary not built (§3).
+- DCT/DST path not started: after this phase the step is 8 radial FFTs on the 4·Ny grid plus element-wise passes; a real-to-real transform of length Ny would remove the 4× extension, at the cost of writing new Metal kernels. Estimated gain: up to 2× on the axisymmetric step. Not needed for the target case (5–7 min per run).
+
+### Open questions for Romain
+1/ k-Wave C++ binary (`kspaceFirstOrderASC`): should I try to build it on macOS (Homebrew install of hdf5, fftw, libomp and the k-Wave C++ sources), or should the comparison stay against k-Wave MATLAB only?
+2/ Per-point source (planned for Phase 6): it keeps one forward and one inverse FFT per step for the k-space correction, about +25 % run time at the target size. Acceptable, or should a cheaper path be studied in Phase 6?
+3/ B5 improved compared with Phase 2 (max 1.6e-4 instead of 5.4e-4, same script). None of the Phase 5 changes alters the results of this Cartesian p0 case (COMPILE_STEP: difference 0.0; the other two switches do not act on it); MLX was updated since Phase 2 (now 0.32.5). Cause not identified; the criterion is met in both cases. Should I investigate?
+4/ Reminder (non-blocking for this phase, needed for Phase 6): experimental information still missing to compare the simulations with the measurements: hydrophone calibration at 1 MHz (conversion from volts to pascals), origin of the axial coordinate z of the hydrophone scans, meaning of the labels "BP" and "CP" of the scan files, description of the acquisition chain, and an unresolved point in the processing of the radiation-force-balance measurements. Details in Romain's private notes (not in the repository).
+
+### Proposed outline for Phase 6 (production case)
+- Romain's case in kspace-mlx: inputs from his k-Wave parameters (dx 0.3 mm water-only, then 0.1 mm with sample), comparison kspace-mlx vs k-Wave on his coarse case.
+- Convergence dx = 0.1 / 0.05 mm (0.05 mm: 4000 × 500, about 4× the memory and 8× the time, to be benchmarked first).
+- Per-point pressure source fitted on measured fields; comparison with hydrophone maps and balance power once the open experimental items are settled.
+- Uncertainty budget.
+
+### Skills used
+- `matlab -batch` (background shell) for the k-Wave timings; no other skill. `/ship` (review) to be typed by Romain.
