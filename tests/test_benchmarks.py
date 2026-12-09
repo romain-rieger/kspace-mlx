@@ -4,13 +4,21 @@ docs/progress/phase-5.md. The cases are run here with a few steps only; the
 timings themselves are not asserted (B6 has no pass criterion).
 """
 
+import importlib.util
 import json
+import subprocess
+from pathlib import Path
 
 import h5py
 import numpy as np
 import pytest
 
-from benchmarks.run import CASES, build_case, export_case, run_case
+from benchmarks.run import CASES, RESULTS, build_case, export_case, run_case
+
+ROOT = Path(__file__).parents[1]
+_spec = importlib.util.spec_from_file_location("precision_float32", ROOT / "benchmarks" / "precision_float32.py")
+precision = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(precision)
 
 FIELDS = ("case", "backend", "grid", "nt_full", "steps", "ms_per_step", "total_s", "extrapolated_s", "peak_memory_bytes")
 
@@ -46,3 +54,18 @@ def test_export_holds_the_inputs(tmp_path):
         assert int(h["Nt"][()]) == 7 and int(h["Nx"][()]) == case["kgrid"].Nx
         assert np.array_equal(h["u_mask"][()].astype(bool), case["source"]["u_mask"])
         assert np.allclose(h["ux"][()].ravel(), np.ravel(case["source"]["ux"]))
+
+
+def test_default_output_is_git_ignored():
+    """Restored (Phase 2 test, removed by mistake in 35aefda; /ship review of Phase 5)."""
+    out = precision.default_output("narrowband", 2048, 1024, 26000)
+    assert out.parent == ROOT / "benchmarks" / "results"
+    ignored = subprocess.run(["git", "check-ignore", "-q", str(out)], cwd=ROOT).returncode == 0
+    assert ignored
+
+
+def test_harness_default_output_is_git_ignored():
+    """run.py writes its JSON results to a git-ignored folder (CLAUDE.md: generated data is not committed)."""
+    out = RESULTS / "as_target_mlx.json"
+    assert RESULTS == ROOT / "benchmarks" / "results"
+    assert subprocess.run(["git", "check-ignore", "-q", str(out)], cwd=ROOT).returncode == 0
