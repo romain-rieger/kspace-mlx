@@ -56,9 +56,12 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `private/getPML.m`, `private/kspac
 | 2026-12-09 | refactor (task 2): CartesianOperators + time_loop | — (behaviour unchanged) | 297 fast + 64 validation pass | 54fb32b |
 | 2026-12-09 | R1-R3 test_radial.py (7 tests) | ModuleNotFoundError kspace_mlx.radial; then R2 failed on dp/dx (error in the modal reference of the test: evaluated at r + dr/2 instead of r; fixed before commit) | R1 exact to 1e-12 / 1e-5; R2 ≤ 6e-15; R3 exact | 95b1fd5 |
 | 2026-12-09 | S1-S3 test_solver_as.py (6 tests) | ModuleNotFoundError kspace_mlx.solver_as | S3 vs k-Wave smooth on the mirrored p0 < 1e-14; 310 fast pass | 00b6d67 |
+| 2026-12-09 | V-AS1 test_matches_kwave (AS1_p0/piston/focus/hetero) | red step = references; first run (14 µs) mlx p_final at the float32 floor → shorter runs (Phase 3 rule) | numpy e_inf ≤ 1.3e-10; mlx ≤ 6.8e-5 | 95a8a73 |
+| 2026-12-09 | V-AS3 test_matches_kwave (AS3) | red step = reference (k-Wave 17 s double, 15 s single) | numpy e_inf ≤ 1.3e-13; mlx ≤ 6.5e-5; p_final / max field 0.36 | bff41b5 |
 
 ## 3. Decisions taken during the phase
 - **AS1 end time 6 µs (p0, piston, focus), 14 µs (hetero):** at 14 µs the field had left the grid and p_final was 1e-4 of the field maximum, at the float32 floor (k-Wave single vs double: 4e-3–9e-3). Rule of the Phase 3 bilan applied (outputs decayed to the float32 floor are not recorded); the references, not yet committed, were regenerated with a shorter run so that p_final stays significant.
+- **Finding AS2 (effective piston radius):** a source disc r_j ≤ N_a Δr radiates as a piston of radius (N_a + ½) Δr: max on-axis error 2.0e-3 with a_eff = 30.5 Δr, 6.4e-2 with 30 Δr, 6.0e-2 with 31 Δr. For a transducer of radius a, choose N_a = a/Δr − ½ (e.g. a = 14.29 mm, Δr = 0.1 mm: N_a = 142, a_eff = 14.25 mm, or adjust Δr).
 
 ## 4. Phase report (bilan)
 (written at the end of the phase)
