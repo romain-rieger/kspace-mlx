@@ -131,3 +131,13 @@ def test_mask_without_signal_and_empty_source_warn(backend_name):
     with pytest.warns(UserWarning, match="no source"):
         out = _run(backend_name, {}, mask, Nt=5)
     assert np.all(out["p"] == 0)
+
+
+def test_p0_and_time_varying_pressure_source_are_exclusive():
+    """As in k-Wave 1.4.1: "source.p0 and source.p can't be defined in the same simulation"."""
+    kgrid = _grid(Nt=5)
+    mask = _mask([(10, 10)])
+    p0 = np.zeros((48, 40))
+    p0[20, 20] = 1.0
+    with pytest.raises(ValueError, match="source.p0 and source.p"):
+        _run("numpy", {"p0": p0, "p_mask": mask, "p": np.ones((1, 3))}, mask, Nt=5)

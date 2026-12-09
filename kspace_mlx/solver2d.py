@@ -90,6 +90,8 @@ def kspace_first_order_2d(
     record = (record,) if isinstance(record, str) else tuple(record)
     if mask.shape != user_shape or (p0 is not None and p0.shape != user_shape):
         raise ValueError(f"source.p0 and sensor.mask must have shape {user_shape}")
+    if p0 is not None and _get(source, "p", None) is not None:
+        raise ValueError("source.p0 and source.p can't be defined in the same simulation (as in k-Wave)")
     source_masks = {}
     for name in ("p_mask", "u_mask"):
         m = _get(source, name, None)
