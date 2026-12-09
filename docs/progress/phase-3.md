@@ -1,6 +1,6 @@
 # Phase 3 — Heterogeneous media and Stokes absorption (2D)
 
-Status: phase complete, bilan written; `/ship` review pending
+Status: phase complete, `/ship` review processed (findings 2–6 fixed, 1 closed by the revised publication rule); awaiting Romain's approval of the bilan
 Branch: `phase-3-heterogeneous-stokes`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -75,6 +75,7 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrder2D.m`, `private/kspaceFirstOrder_inputChe
 - **p0 and source.p exclusive, as in k-Wave** (found while writing `ref_C4c.m`: k-Wave raises "source.p0 and source.p can't be defined in the same simulation"). kspace-mlx now raises the same error. The inputs of `test_no_host_to_device_copy_inside_the_time_loop` (Phase 2) used both; with Romain's agreement (2026-12-09, option 1) they were split into two runs (p0 + ux, p + ux), purpose unchanged.
 - **C4c analytical check by the image method** (instead of a periodic plane wave, which gave inconsistent arrival times at 30° because of the wrap of the steered burst): reflected field p_fs − p_ff at P vs −p_ff at the mirror point P'. Velocity source + Dirichlet air, as in the target case. Effective reflecting plane at 0.15–0.17 Δx before the first air cell.
 - **Tolerances confirmed by Romain (2026-12-09):** A4 1e-2, H4 1e-2 on α and 1e-4 on c, C4c 1e-2 on |R + 1|; validation tolerances 1e-6 (numpy vs double) / 1e-3 (mlx vs single) kept after the Phase 3 review.
+- **Publication rule revised (Romain, 2026-12-09):** simulation parameters, geometry and material properties, including those of the real case, may be published; forbidden: personal data, credentials, personal paths; unpublished raw measurements only after publication or Romain's agreement (CLAUDE.md, Git and publication). The target-case parameters moved from `CLAUDE.local.md` to CLAUDE.md. /ship finding 1 (target-case figures in `docs/formulation.md` §6.1 and in this file) is therefore closed without change.
 - Reference files are named after the physical case (`C4_normal`, `C4_oblique`, `C4_absorbing`, `C4_pmlout`, `C4b_rho*`, `C4c_*`, `C5s`) instead of the labels C4a–d of the plan.
 
 ## 4. Phase report (bilan)
@@ -114,7 +115,7 @@ Totals: 293 fast tests, 64 validation tests, all passing. C1–C3 (Phases 1–2)
 Phase 3 maxima: numpy vs k-Wave double 2.1e-13 (C4_normal, p_final), mlx vs k-Wave single 9.2e-5 (C4_normal, p_final). The heterogeneous and absorbing cases do not degrade the match: the margins are 5000× (numpy) and 11× (mlx). Proposal: keep 1e-6 / 1e-3. Limit found (C4b): e_inf normalised by the maximum of the output itself is meaningless when that output has decayed to about 1e-5 of the field (float32 floor); such outputs are not recorded in validation cases (decision below).
 
 ### Deviations from the plan and decisions
-See §3. In short: H4 against the discrete dispersion relation (Romain, option 1); C4b without p_final (Romain, option 1); `source.p0` and `source.p` exclusive, with the inputs of a Phase 2 test split in two runs (Romain, option 1); C4c analytical check by the image method; references named after the physical case; `Smooth` restricted to p0 in the references.
+See §3. In short: publication rule revised (/ship finding 1 closed); H4 against the discrete dispersion relation (Romain, option 1); C4b without p_final (Romain, option 1); `source.p0` and `source.p` exclusive, with the inputs of a Phase 2 test split in two runs (Romain, option 1); C4c analytical check by the image method; references named after the physical case; `Smooth` restricted to p0 in the references.
 
 ### Findings relevant to the target case
 - Sharp water / PDMS interface: R is overestimated by O((kΔx)²), +6 % on R (+12 % on reflected energy) at 15 points per wavelength in water (10 in PDMS). k-Wave has the same bias. At Δx = 0.05 mm the bias would be about 4× smaller.
