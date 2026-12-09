@@ -115,7 +115,9 @@ The k-space operator κ = sinc(c_ref |k| Δt/2) and the staggering shifts e^{±i
 
 **Validation.** AS1 (p0, piston, focus, heterogeneous) and AS3 (target-like case: piston, Sylgard cylinder, air) vs `kspaceFirstOrderAS`: e_inf ≤ 1.3e-10 (numpy vs double), ≤ 6.8e-5 (mlx vs single).
 
-**Not implemented.** Other `RadialSymmetry` options (WSWA, WSWS, WSWS-FFT); dedicated DCT/DST kernels (to be considered in Phase 5 only if benchmarks justify them).
+**Real-to-real implementation (Phase 6a, default).** The extended fields only contain the Ny odd harmonics k_q = (2q + 1) π / (2 Ny Δr), q = 0 … Ny − 1, so the same operators are written on that basis (Martucci, IEEE Trans. Signal Process. 42(5), 1994): p and u_x at the nodes, f(r_j) = Σ_q a_q cos(k_q r_j), a = DCT-III(f) / Ny, f = DCT-II(a) / 2; u_r at the staggered points, Σ_q b_q sin(k_q r_{j+½}), b = DST-IV(f) / Ny; u_r / r there, Σ_q c_q cos(k_q r_{j+½}), c = DCT-IV(f) / Ny (scipy.fft normalisations). The radial derivative from the nodes to the staggered points multiplies a_q by −k_q (cos → sin), from the staggered points to the nodes b_q by +k_q (sin → cos); the shift of u_r / r back to the nodes is the identity on c_q. κ, the source correction and the axial operators are those of the mirrored grid restricted to the odd columns. Each transform is a twiddled DFT of length 2 Ny of the zero-padded field (any Ny), followed by the FFT along x. The two paths are the same linear maps: D3 (`tests/test_radial_dtt.py`) gives 1.6e-14 (numpy) and 9.1e-6 (mlx) over 120 steps; switch `radial.RADIAL_DTT`.
+
+**Not implemented.** Other `RadialSymmetry` options (WSWA, WSWS, WSWS-FFT).
 
 ## 6. Absorption
 

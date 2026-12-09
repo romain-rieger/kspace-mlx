@@ -64,6 +64,8 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 |---|---|---|---|---|
 | 2026-12-09 | S1–S3 tests/test_sylgard_case.py (water properties, operating point, FFT-friendly sizes, case layout ×4 geometries, reference case) | ModuleNotFoundError: examples.sylgard_absorber (new module); one expected value of my own test wrong (100 + 20 = 120 is already FFT-friendly), replaced by (101, 20) → 105 before the first green | 11 passed; production case dx 0.1 mm: 1985 × 250, Nt 17 115; P(165 mVpp) = 3.5797 W, u0 = 0.0867 m/s | see next commit |
 | 2026-12-09 | S4 builder vs Romain's `lancer_cas.m` inputs (local check, dx 0.3 mm, `romain_2026_12` preset, 4 geometries + REF20) | – | material map, c, ρ, α, u_mask, p_mask, sensor mask, dt, Nt, z: difference 0; ux 1.9e-16 (relative) | – |
+| 2026-12-09 | D1 DCT/DST prototype (scratch: transforms by FFTs of length 2 Ny, radial operators, solver substitution) | – | equivalence: transforms 2–4e-16 vs scipy, operators 4–6e-16, whole solver 1.6e-14 (numpy, 120 steps); GPU, grad_p + div_u at 2025 × 270: not compiled 12.2–13.0 vs 10.9–13.5 ms, compiled 6.4 vs 9.2–9.5 ms; full step as_target (slope, 2 interleaved runs): 11.4 / 15.0 → 7.7 / 6.9 ms/step, speed-up 1.5–2.2 ≥ 1.3: **go** | – |
+| 2026-12-09 | D2 test_real_to_real_transform_matches_scipy, D3 test_operators_match_the_mirrored_fft_path, test_solver_matches_the_mirrored_fft_path (tests/test_radial_dtt.py) | AttributeError: no RADIAL_DTT / RealToRealTransforms | 38 passed; worst: D2/D3 operators mlx 3.3e-7 (< 1e-5), solver numpy 1.6e-14, mlx 9.1e-6; fast suite 392 passed; validation 74 passed, AS1/AS3 numpy ≤ 1.29e-10, mlx ≤ 6.7e-5 (Phase 4: 1.3e-10, 6.8e-5) | see next commit |
 
 ## 3. Decisions taken during the phase
 

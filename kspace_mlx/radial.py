@@ -11,6 +11,9 @@ zero at R, the outer boundary hidden by the PML); u_r is odd about 0 and even
 about R; u_r / r is even about 0 and odd about R. Along r the extended fields
 then contain only the odd harmonics (2q + 1) pi / (2R) of the 4 Ny grid, and
 derivatives and half-cell shifts are taken with periodic FFTs on that grid.
+
+Default since Phase 6a (``RADIAL_DTT``): the same operators on the basis of these
+odd harmonics, with DCT-II/III/IV and DST-IV of length Ny (``docs/formulation.md`` §5).
 """
 
 from .grid import KGrid
@@ -25,6 +28,50 @@ import numpy as np
 # Both maps are linear and act on different axes, so they commute; the x-FFTs then
 # work on a quarter of the points. The switch is kept for the equivalence tests.
 AXIAL_FFT_FIRST = True
+
+# Phase 6a (docs/progress/phase-6.md, D1-D3): radial transforms by DCT/DST of length Ny on
+# the odd-harmonic basis instead of FFTs of the 4 Ny mirrored field. Same linear maps in
+# exact arithmetic; at the target size the time step is 1.5-2.2 times faster on the GPU.
+# The switch is kept for the equivalence tests (False: mirrored-FFT path of Phase 4-5).
+RADIAL_DTT = True
+
+
+class RealToRealTransforms:
+    """DCT-II, DCT-III, DCT-IV and DST-IV along axis 1 (length N), scipy.fft normalisation.
+
+    Each transform is a twiddled DFT of length 2 N of the zero-padded input (any N):
+    dct2(x)_k = 2 Re[e^{-i pi k/2N} D_k(x)],  dct3(x)_k = 2 Re[D_k(x' w)],
+    dct4(x)_k = 2 Re[e^{-i pi (2k+1)/4N} D_k(x w)],  dst4(x)_k = -2 Im[e^{-i pi (2k+1)/4N} D_k(x w)],
+    with D_k the DFT of length 2 N (k < N), w_n = e^{-i pi n/2N} and x' = x with x_0 halved.
+    """
+
+    def __init__(self, be, N):
+        self.be, self.xp, self.N = be, be.xp, N
+        n = np.arange(N)
+        self.w_pre = be.asarray(np.exp(-1j * np.pi * n / (2 * N))[None, :])
+        self.w_post2 = be.asarray(np.exp(-1j * np.pi * n / (2 * N))[None, :])
+        self.w_post4 = be.asarray(np.exp(-1j * np.pi * (2 * n + 1) / (4 * N))[None, :])
+        half0 = np.ones(N)
+        half0[0] = 0.5
+        self.half0 = be.asarray(half0[None, :])
+
+    def _dft2n(self, z):
+        xp = self.xp
+        z = z.astype(self.be.complex_dtype)
+        pad = xp.zeros(z.shape, dtype=z.dtype)
+        return self.be.fft(xp.concatenate([z, pad], axis=1), 1)[:, : self.N]
+
+    def dct2(self, x):
+        return 2 * self.xp.real(self.w_post2 * self._dft2n(x))
+
+    def dct3(self, x):
+        return 2 * self.xp.real(self._dft2n(x * self.half0 * self.w_pre))
+
+    def dct4(self, x):
+        return 2 * self.xp.real(self.w_post4 * self._dft2n(x * self.w_pre))
+
+    def dst4(self, x):
+        return -2 * self.xp.imag(self.w_post4 * self._dft2n(x * self.w_pre))
 
 
 def mirror(be, f, kind):
@@ -71,6 +118,20 @@ class RadialOperators:
         self.inv_r_sg = be.asarray(1.0 / ((np.arange(grid.Ny) + 0.5) * grid.dy))[None, :]
         self._ext, self._c_ref, self._dt = ext, c_ref, dt
         self._src_kappa = None
+        self.dtt = RADIAL_DTT
+        if self.dtt:
+            # Odd harmonics m = 2q + 1 of the 4 Ny grid (FFT order: columns 1, 3, ..., 2 Ny - 1).
+            # Factor 1/Ny: coefficients a = dct3(f) / Ny (nodes), b = dst4(f) / Ny, c = dct4(f) / Ny
+            # (staggered); values f = dct2(a) / 2 (nodes), dst4(b) / 2 (staggered).
+            N = grid.Ny
+            kap_q = kap[:, 1 : 2 * N : 2] / N
+            k_q = ((2 * np.arange(N) + 1) * np.pi / (2 * N * grid.dy))[None, :]
+            self.t = RealToRealTransforms(be, N)
+            self.ddx_pos = be.asarray(shift_derivative(ext.kx_vec, ext.dx, +1)[:, None] * kap_q)
+            self.ddx_neg = be.asarray(shift_derivative(ext.kx_vec, ext.dx, -1)[:, None] * kap_q)
+            self.ddr_pos = be.asarray(-k_q * kap_q)  # d/dr of cos(k r) at r + dr/2: -k sin
+            self.ddr_neg = be.asarray(k_q * kap_q)  # d/dr of sin(k (r + dr/2)) at r: k cos
+            self.shift_neg = be.asarray(kap_q)  # cos(k (r + dr/2)) moved to r: cos(k r)
 
     def _back(self, f_k):
         be = self.be
@@ -84,18 +145,40 @@ class RadialOperators:
             return be.fft(mirror(be, be.fft(f, 0), kind), 1)
         return be.fftn(mirror(be, f, kind), (0, 1))
 
+    # DCT/DST path: radial transform first (real data), then the FFT along x.
+    _FWD = {"p": "dct3", "ur": "dst4", "ur_over_r": "dct4"}
+    _BACK = {"p": "dct2", "ur": "dst4"}
+
+    def _fwd(self, f, kind):
+        return self.be.fft(getattr(self.t, self._FWD[kind])(f), 0)
+
+    def _bwd(self, f_k, kind):
+        return getattr(self.t, self._BACK[kind])(self.xp.real(self.be.ifft(f_k, 0))) / 2
+
     def grad_p(self, p):
+        if self.dtt:
+            p_k = self._fwd(p, "p")
+            return self._bwd(self.ddx_pos * p_k, "p"), self._bwd(self.ddr_pos * p_k, "ur")
         p_k = self._fft(p, "p")
         return self._back(self.ddx_pos * p_k), self._back(self.ddr_pos * p_k)
 
     def div_u(self, u_x, u_r):
+        if self.dtt:
+            dux = self._bwd(self.ddx_neg * self._fwd(u_x, "p"), "p")
+            dur = self._bwd(self.ddr_neg * self._fwd(u_r, "ur") + self.shift_neg * self._fwd(u_r * self.inv_r_sg, "ur_over_r"), "p")
+            return dux, dur
         dux = self._back(self.ddx_neg * self._fft(u_x, "p"))
         dur = self._back(self.ddr_neg * self._fft(u_r, "ur") + self.shift_neg * self._fft(u_r * self.inv_r_sg, "ur_over_r"))
         return dux, dur
 
     def prepare_correction(self):
-        self._src_kappa = self.be.asarray(source_kappa(self._ext, self._c_ref, self._dt))
+        sk = source_kappa(self._ext, self._c_ref, self._dt)
+        if self.dtt:
+            sk = sk[:, 1 : 2 * self.Ny : 2] / self.Ny
+        self._src_kappa = self.be.asarray(sk)
 
     def correct(self, mat, field):
         kind = "ur" if field == "uy" else "p"
+        if self.dtt:
+            return self._bwd(self._src_kappa * self._fwd(mat, kind), kind)
         return self._back(self._src_kappa * self._fft(mat, kind))
