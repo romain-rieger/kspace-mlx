@@ -86,6 +86,8 @@ def main(argv=None):
               f"sample {row['pmax_sample_rel_max']:.2e}; front echo peak {row['echo_peak_rel']:+.2e}, "
               f"energy {row['echo_energy_rel']:+.2e}")
     RESULTS.mkdir(parents=True, exist_ok=True)
+    np.savez(RESULTS / f"convergence_{a.geometry}_profiles.npz",
+             **{f"z_{dx:g}": res[dx]["z"] for dx in a.dx}, **{f"pmax_{dx:g}": res[dx]["pmax_axis"] for dx in a.dx})
     (RESULTS / f"convergence_{a.geometry}.json").write_text(json.dumps(report, indent=2))
 
 

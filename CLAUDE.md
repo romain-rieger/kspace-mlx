@@ -127,6 +127,9 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 | Export a benchmark case for k-Wave | `python3 benchmarks/run.py --case <name> --export benchmarks/results/<name>.h5 --steps 300` |
 | k-Wave timing of an exported case | `matlab -batch "addpath(genpath(getenv('KWAVE_PATH'))); cd matlab; bench_as('../benchmarks/results/<name>.h5', [100 300], '../benchmarks/results/kwave_<name>.csv')"` |
 | Same, plus the k-Wave C++ binary (folder of `kspaceFirstOrder-OMP` in `KWAVE_CPP_BIN`) | `matlab -batch "addpath(genpath(getenv('KWAVE_PATH'))); cd matlab; bench_as('../benchmarks/results/<name>.h5', [100 300], '../benchmarks/results/kwave_<name>_cpp.csv', getenv('KWAVE_CPP_BIN'))"` |
+| Export a production case for k-Wave | `python3 -m examples.sylgard_absorber.export --case P20_a2_plan --dx 0.3e-3 --out <inputs>.h5` (options `--record`, `--t-end`, `--preset romain_2026_12`) |
+| k-Wave reference of a production case | `matlab -batch "addpath(genpath(getenv('KWAVE_PATH'))); cd matlab; ref_P6('<inputs>.h5', '../tests/reference/P6_<case>.h5')"` |
+| Grid convergence of the production case | `python3 -m examples.sylgard_absorber.convergence --dx 0.1e-3 0.05e-3` |
 
 (Update this table as soon as a command changes.)
 
