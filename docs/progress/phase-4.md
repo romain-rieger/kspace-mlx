@@ -62,6 +62,8 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `private/getPML.m`, `private/kspac
 | 2026-12-09 | E1 test_energy_is_conserved_for_a_ring_off_the_axis (+ on-axis disc reported) | first version (disc on the axis) 2.7e-3 > 1e-3 → stop, Romain chose option 1 | ring r = 60 Δr 2.1e-4 (tol. 1e-3); on-axis disc −1.7e-2 | 03336e4 |
 | 2026-12-09 | example examples/piston_axisymmetric.py (mlx) | – | 3021 steps, 820 × 140 + PML, 28 s; P = 73.7 kPa vs ρ0c0u0 = 73.8 kPa; on-axis error 2.8e-3 | f1b2038 |
 | 2026-12-09 | docs/formulation.md §5 (+ u_non_staggered note settled by AS1) | – | fast suite 313 pass; validation 74 pass (3 min 34 s) | 9f98760 |
+| 2026-12-09 | /ship 1-3: test_medium_as_an_object_with_attributes, test_absorption_fields_follow_kwave, test_pml_inside_must_fit | TypeError vars(); DID NOT RAISE; ValueError at (24, 4) | 315 fast pass | cb5e3df |
+| 2026-12-09 | /ship 4, 5, 7: ref_AS3.m header, example grid 864 × 160, plan §3 | – | example 12.3 s (was 28 s), error 2.8e-3 | 4d0e39d |
 
 ## 3. Decisions taken during the phase
 - **AS1 end time 6 µs (p0, piston, focus), 14 µs (hetero):** at 14 µs the field had left the grid and p_final was 1e-4 of the field maximum, at the float32 floor (k-Wave single vs double: 4e-3–9e-3). Rule of the Phase 3 bilan applied (outputs decayed to the float32 floor are not recorded); the references, not yet committed, were regenerated with a shorter run so that p_final stays significant.
