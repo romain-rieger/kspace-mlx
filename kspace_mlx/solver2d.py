@@ -1,21 +1,24 @@
 """2D Cartesian k-space pseudospectral solver, equivalent to k-Wave's ``kspaceFirstOrder2D``.
 
-Phase 1 scope: homogeneous, linear, lossless medium; initial pressure source
-``p0``; recording of ``p`` and ``p_final``.
+Scope (Phases 1-3): linear media, homogeneous or heterogeneous (``sound_speed``,
+``density``, ``alpha_coeff`` maps), lossless or with Stokes absorption
+(``alpha_mode='stokes'``, docs/formulation.md §6.1); initial pressure ``p0`` or
+time-varying pressure / velocity sources (§4); all the sensor outputs of §4.
 
 Scheme (``docs/formulation.md`` §2-§4; Treeby & Cox, J. Biomed. Opt. 15(2)
 2010; Tabei, Mast & Waag, JASA 111(1) 2002). Pressure and density at integer
 time steps, particle velocity at half steps, velocity on grids staggered by
 ``+dx/2`` (``u_x``) and ``+dy/2`` (``u_y``). For each step n -> n+1:
 
-    u_x  = pml_x'  (pml_x'  u_x  - dt/rho0 F^-1{ i kx e^{+i kx dx/2} kappa F p })
+    u_x  = pml_x'  (pml_x'  u_x  - dt/rho0_sgx F^-1{ i kx e^{+i kx dx/2} kappa F p })
     rho_x = pml_x  (pml_x  rho_x - dt rho0 F^-1{ i kx e^{-i kx dx/2} kappa F u_x })
     (same along y)
-    p = c0^2 (rho_x + rho_y)
+    p = c0^2 (rho_x + rho_y [+ tau rho0 (dux/dx + duy/dy)])   (Stokes, tau = -2 alpha0 c0)
 
-with ``kappa = sinc(c_ref |k| dt / 2)`` and ``pml'`` the PML factor on the
-staggered grid. Initial condition (step 0): ``p = p0``, ``rho_x = rho_y =
-p0 / (2 c0^2)``, ``u_xi(-dt/2) = +(dt / (2 rho0)) d p0 / d xi`` on the
+with rho0_sgx, rho0_sgy the density on the staggered grids (§1), ``kappa =
+sinc(c_ref |k| dt / 2)`` with c_ref = max(c0) by default, and ``pml'`` the PML
+factor on the staggered grid. Initial condition (step 0): ``p = p0``, ``rho_x = rho_y =
+p0 / (2 c0^2)``, ``u_xi(-dt/2) = +(dt / (2 rho0_sgxi)) d p0 / d xi`` on the
 staggered grid, which gives zero velocity at t = 0 (``u(dt/2) = -u(-dt/2)``).
 The first recorded sample is ``p0`` at t = 0.
 """
