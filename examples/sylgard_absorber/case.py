@@ -255,3 +255,63 @@ def build_case(p, geometry="plan", n_cycles=20, alpha_1MHz=2.0, with_sample=True
     info = {"z_grid": z, "r_grid": r, "i_src": i_src, "material": material, "groups": groups,
             "derived": d, "t_end": t_end, "power_W": power_at(p), "c_water": c_w, "rho_water": rho_w}
     return {"kgrid": kgrid, "medium": medium, "source": source, "sensor": sensor, "options": options, "info": info}
+
+
+def reference_points(case):
+    """A few sensor points for the k-Wave reference files (< 5 MB each): (row, col) indices.
+
+    On the axis at z = 100, 140, 150 mm and 1 mm in front of the sample; inside the sample
+    (z = 165 mm); in the plane S_in at r = 10 mm; on the lateral wall at the water surface;
+    on the piston face (tx plane) at r = 5 mm.
+    """
+    info = case["info"]
+    z, r, d = info["z_grid"], info["r_grid"], info["derived"]
+    dx = z[1] - z[0]
+    iz = lambda zz: int(mround(zz / dx)) + info["i_src"]  # noqa: E731
+    ir = lambda rr: int(mround(rr / dx))  # noqa: E731
+    lat_rows, lat_col = info["groups"]["lat"]
+    pts = [(iz(100e-3), 0), (iz(140e-3), 0), (iz(150e-3), 0), (iz(d["z_Sface"]), 0), (iz(165e-3), 0),
+           (iz(d["z_Sin"]), ir(10e-3)), (iz(d["z_surface_eau"]), int(lat_col[0])), (info["i_src"] + 2, ir(5e-3))]
+    return pts
+
+
+def export_inputs(case, path, points=None, record=None):
+    """Write the k-Wave inputs of a case to HDF5 for matlab/ref_P6.m (datasets in MATLAB order).
+
+    ``points``: sensor points (default: ``reference_points``); ``record``: recorded quantities
+    (default: those of the case).
+    """
+    import h5py
+
+    kgrid, med, src = case["kgrid"], case["medium"], case["source"]
+    mask = np.zeros_like(case["sensor"]["mask"])
+    for i, j in points if points is not None else reference_points(case):
+        mask[i, j] = True
+    rec = record if record is not None else case["sensor"]["record"]
+    with h5py.File(path, "w") as h:
+        for k, v in (("Nx", kgrid.Nx), ("Ny", kgrid.Ny), ("dx", kgrid.dx), ("dt", kgrid.dt), ("Nt", kgrid.Nt),
+                     ("pml_size", case["options"]["pml_size"]), ("pml_inside", int(case["options"]["pml_inside"]))):
+            h[k] = v
+        for k, v in med.items():
+            h[k] = np.asarray(v, dtype=float).T
+        for k, v in src.items():
+            if isinstance(v, str):
+                h[k] = v
+            else:
+                v = np.asarray(v)
+                h[k] = (v.astype(np.uint8) if v.dtype == bool else v.astype(float)).T
+        h["sensor_mask"] = mask.astype(np.uint8).T
+        h["record"] = ",".join(rec)
+
+
+def truncate(case, t_end):
+    """Stop the case at t_end [s] (Nt = round(t_end / dt) + 1, source signals cut), in place."""
+    kgrid = case["kgrid"]
+    nt = int(mround(t_end / kgrid.dt)) + 1
+    if nt > kgrid.Nt:
+        raise ValueError(f"t_end = {t_end} s is beyond the case duration")
+    kgrid.set_time(nt, kgrid.dt)
+    for k in ("ux", "p"):
+        if k in case["source"]:
+            case["source"][k] = case["source"][k][:, :nt]
+    return case
