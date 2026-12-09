@@ -78,7 +78,7 @@ Down to about −80 dB the PML sets R and both precisions agree. Below, float32 
 - **Order within a time step:** u update, velocity source, ρ update, pressure source, equation of state, then (first step only) p0, then recording. A source whose signal has L columns acts at the steps t_index = 1 … L (1-based).
 - **Dirichlet pressure source** (settled, Phase 3, used for free surfaces with p = 0): the split densities ρ_ξ are overwritten at the masked points at each step; the velocity on the staggered grid is not constrained. With Stokes absorption, p = c0²(ρ_x + ρ_y + τ ρ0 ∇·u) differs from the imposed value where `alpha_coeff` > 0 on the mask (same in k-Wave; kspace-mlx warns): a free surface needs `alpha_coeff` = 0 on its cells. An "air" half-space with p = 0 reflects with R = −1 to within 8e-4 at 0° and 30° (image method, C4c), and the effective reflecting plane lies 0.15–0.17 Δx before the first masked cell. `source.p0` and `source.p` cannot be used together (as in k-Wave).
 - **Source signals** (settled, C3d, C3g): one signal (1 row) for all masked points, or one row per point, in the column-major order of the mask.
-- **`u_non_staggered`** (settled, C3): u_x shifted back to the pressure grid by the 1D spectral shift exp(−i k_x Δx/2) along x only, u_y likewise along y. In the axisymmetric case the radial shift uses the WSWA symmetry **[verify]** (Phase 4).
+- **`u_non_staggered`** (settled, C3): u_x shifted back to the pressure grid by the 1D spectral shift exp(−i k_x Δx/2) along x only, u_y likewise along y. In the axisymmetric case (settled, Phase 4, AS1) k-Wave applies the same periodic half-cell shift along r on the Ny grid, without the WSWA extension; kspace-mlx does the same (AS1 records `u_non_staggered`: e_inf ≤ 1.3e-10 vs double).
 - **Sensors** (settled, Phase 2, C3: e_inf ≤ 4.6e-14 vs double): binary mask, points in MATLAB column-major order (`find(mask)`, test T9). Outputs: `p` (n_points, n_rec), `p_max`, `p_min`, `p_rms` (rms over the recorded steps), `p_max_all`, `p_min_all`, `p_final`, `ux`, `uy` (staggered), `ux_non_staggered`, `uy_non_staggered`, `ux_final`, `uy_final`, `Ix`, `Iy` = p · u_non_staggered moved by half a time step with a periodic Fourier interpolation along time (k-Wave `fourierShift`), `Ix_avg`, `Iy_avg` (time means). Fields `*_all`, `*_final` are on the user grid (PML excluded when `pml_inside=False`). `record_start_index` (1-based) keeps the steps record_start_index … Nt.
 
 ### 4.1 Precision of the float32 GPU backend (Phase 2, F1–F3)
@@ -86,14 +86,36 @@ The float32 scheme error vs the exact solution grows roughly linearly with the n
 
 ## 5. Axisymmetric case (Phase 4)
 
-Coordinates: x = axial, y = r ≥ 0 (radial). The divergence of the velocity contains the extra term u_r / r:
+Settled in Phase 4 (`docs/progress/phase-4.md`). Implementation: `kspace_mlx/radial.py`, `kspace_mlx/solver_as.py`. Conventions read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `getPML.m`), not transcribed; equations from Treeby, Wise & Cox, JASA 148(4) 2020.
 
-  ∂ρ_r/∂t = −ρ0 (∂u_r/∂r + u_r/r)   **[verify]** split of this term between components.
+**Coordinates.** x is axial (first array axis), y = r ≥ 0 is radial (second axis), with the axis on the first column: r_j = j Δr, j = 0 … Ny−1. The staggered radial velocity u_r lives at r_j + Δr/2.
 
-Spectral treatment along r: on the half-domain r ≥ 0, p is even in r and u_r is odd in r. k-Wave represents this with whole-sample-symmetric / whole-sample-antisymmetric (WSWA) discrete trigonometric transforms; its default `RadialSymmetry='WSWA-FFT'` computes them **with FFTs on a mirrored grid** (domain doubled along r) **[verify]**. Plan:
-- implement WSWA-FFT first (reuses the FFT path, about twice the cost along r);
-- consider dedicated DCT/DST Metal kernels later, only if benchmarks justify them;
-- `mod(Ny, 2)` constraints and the position of the axis must match k-Wave exactly (Romain's script uses an even grid size).
+**Equations.** Those of §1–§2, with the radial divergence in cylindrical form:
+
+  ∂ρ_r/∂t = −ρ0 (∂u_r/∂r + u_r/r),  ∂ρ_x/∂t = −ρ0 ∂u_x/∂x,
+
+so the u_r/r term goes entirely to the radial split density ρ_r (this settles the former **[verify]**). The momentum equation and the equation of state are unchanged.
+
+**WSWA-FFT radial transform** (`RadialSymmetry='WSWA-FFT'`, k-Wave's default; the only option implemented). Each field is extended along r to 4 Ny points, then differentiated with ordinary FFTs on the extended grid:
+- p and u_x: even about r = 0 (whole-sample symmetric, the sample at r = 0 is not repeated) and odd about r = Ny Δr: [f, 0, −f reversed (without j = 0), −f, 0, f reversed (without j = 0)];
+- u_r (staggered): odd about r = 0 and even about Ny Δr, half-sample: [f, f reversed, −f, −f reversed] with the signs fixed by the staggering;
+- u_r/r: the opposite parity of u_r.
+
+The k-space operator κ = sinc(c_ref |k| Δt/2) and the staggering shifts e^{±i k Δ/2} use |k| of the extended grid; the x derivatives are also taken on the extended grid. Only the first Ny columns are kept after each inverse transform. The radial divergence is ∂u_r/∂r + u_r/r = F⁻¹{κ e^{−i k_r Δr/2} (i k_r F{u_r} + F{u_r/r})}, with u_r/r evaluated at the staggered points r_j + Δr/2 (no division at r = 0). Tests: R1 (band-limited gradient), R2 (agreement with a modal expansion, ≤ 6e-15), R3 (symmetries, exact).
+
+**Sources and smoothing.** Additive sources are mirrored with the symmetry of their field (`uy` is u_r). The initial pressure p0 is smoothed on the extended 4 Ny grid, then trimmed (S3: < 1e-14 vs k-Wave).
+
+**PML.** Along x as in 2D. Along r, on the outer side only (r = Ny Δr), none at the axis. With `pml_inside=False` the grid is enlarged by pml_x on both axial sides and pml_y on the outer radial side; the medium maps are extended by edge replication on the same sides; outputs are returned on the user grid.
+
+**Absorption.** Any `alpha_coeff` selects Stokes absorption (§6.1), as in `kspaceFirstOrderAS`.
+
+**Effective piston radius (AS2).** A source disc r_j ≤ N_a Δr represents the annuli [r_j − Δr/2, r_j + Δr/2], hence a piston of radius a_eff = (N_a + ½) Δr. With this radius, the on-axis CW amplitude matches the exact baffled-piston solution to 2.0e-3 of 2P (N_a Δr or (N_a + 1) Δr give 6e-2). To model a piston of radius a, choose N_a = a/Δr − ½.
+
+**Energy near the axis (E1).** For the discrete acoustic energy E = Σ 2πr [p²/(2ρc²) + ρ u^{n−½}·u^{n+½}/2] Δx Δr (each field at its own points), the relative drift over the run is 2.1e-4 for a p0 ring at r = 60 Δr, but a disc on the axis loses 1.5e-2–1.7e-2 of E in the first steps, then E stays constant. The same quantity is conserved to 4e-10 by the 2D Cartesian scheme, and the axisymmetric scheme matches `kspaceFirstOrderAS` to 1e-10 (AS1), so this is a property of the WSWA-FFT scheme near the axis, not of this implementation. Interpretation (not proven): the radial gradient and divergence are not exactly adjoint in the r-weighted inner product. The on-axis amplitude itself is accurate (AS2).
+
+**Validation.** AS1 (p0, piston, focus, heterogeneous) and AS3 (target-like case: piston, Sylgard cylinder, air) vs `kspaceFirstOrderAS`: e_inf ≤ 1.3e-10 (numpy vs double), ≤ 6.8e-5 (mlx vs single).
+
+**Not implemented.** Other `RadialSymmetry` options (WSWA, WSWS, WSWS-FFT); dedicated DCT/DST kernels (to be considered in Phase 5 only if benchmarks justify them).
 
 ## 6. Absorption
 
