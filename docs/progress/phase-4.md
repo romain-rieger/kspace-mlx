@@ -53,8 +53,12 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `private/getPML.m`, `private/kspac
 
 | Date | Test | Red (reason of failure) | Green (key number) | Commit |
 |---|---|---|---|---|
+| 2026-12-09 | refactor (task 2): CartesianOperators + time_loop | — (behaviour unchanged) | 297 fast + 64 validation pass | 54fb32b |
+| 2026-12-09 | R1-R3 test_radial.py (7 tests) | ModuleNotFoundError kspace_mlx.radial; then R2 failed on dp/dx (error in the modal reference of the test: evaluated at r + dr/2 instead of r; fixed before commit) | R1 exact to 1e-12 / 1e-5; R2 ≤ 6e-15; R3 exact | 95b1fd5 |
+| 2026-12-09 | S1-S3 test_solver_as.py (6 tests) | ModuleNotFoundError kspace_mlx.solver_as | S3 vs k-Wave smooth on the mirrored p0 < 1e-14; 310 fast pass | 00b6d67 |
 
 ## 3. Decisions taken during the phase
+- **AS1 end time 6 µs (p0, piston, focus), 14 µs (hetero):** at 14 µs the field had left the grid and p_final was 1e-4 of the field maximum, at the float32 floor (k-Wave single vs double: 4e-3–9e-3). Rule of the Phase 3 bilan applied (outputs decayed to the float32 floor are not recorded); the references, not yet committed, were regenerated with a shorter run so that p_final stays significant.
 
 ## 4. Phase report (bilan)
 (written at the end of the phase)
