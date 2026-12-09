@@ -1,6 +1,6 @@
 # Phase 5 — Benchmarks and optimisation
 
-Status: bilan written, waiting for `/ship` and Romain's review
+Status: bilan approved by Romain (2026-12-09); `/ship` review done, findings addressed
 Branch: `phase-5-benchmarks`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -50,7 +50,12 @@ Baseline measured before writing the plan (scratch script, target size, ux sourc
 | 2026-12-09 | B2/B3 test_optimised_step_reproduces_the_reference_path[PRECOMPUTED_SOURCE_CORRECTION] (+ case cartesian-sources: additive p with one signal, ux with one signal per point) | AttributeError: no PRECOMPUTED_SOURCE_CORRECTION | numpy 2.4e-14, mlx 9.6e-6; interleaved A/B, 3 runs: as_target 17.8–18.8 → 13.5–15.0 ms/step; fast suite 340 passed, validation 74 passed | see next commit |
 | 2026-12-09 | B5 benchmarks/precision_float32.py --field narrowband --nt 26000 (2048 × 1024, mlx, all optimisations on) | – | e_inf 3.9e-5 (10 000), 8.0e-5 (25 999), max 1.6e-4 (24 000) < 1e-3; 14.7 ms/step | – |
 | 2026-12-09 | B6 final series (interleaved, 3 runs each, optimisations off/on) and k-Wave rerun | – | see §4 | – |
-| 2026-12-09 | B6 k-Wave C++ (after the bilan, Romain's answer 1/): `bench_as(..., binaries_path)`, 2 interleaved series kspace-mlx / k-Wave MATLAB / C++ | – | as_target: mlx 10.8–11.1, C++ 10.0–13.7, MATLAB single 89, double 102–107 ms/step; as_water: mlx 1.4–1.5, C++ 2.3–11.4, MATLAB single 18.2–18.5; C++ vs MATLAB single e_inf 1.2e-5–2.9e-5 (p, p_max_all, p_final) | – |
+| 2026-12-09 | B6 k-Wave C++ (after the bilan, Romain's answer 1/): `bench_as(..., binaries_path)`, 2 interleaved series kspace-mlx / k-Wave MATLAB / C++ | – | as_target: mlx 10.8–11.1, C++ 10.0–13.7, MATLAB single 89, double 102–107 ms/step; as_water: mlx 1.4–1.5, C++ 2.3–11.4, MATLAB single 18.2–18.5; C++ vs MATLAB single e_inf 1.2e-5–2.9e-5 (p, p_max_all, p_final) | bdd4fff |
+| 2026-12-09 | /ship review (code-review, high): 5 findings, all minor; all addressed below | – | – | – |
+| 2026-12-09 | /ship 2: test_default_output_is_git_ignored (Phase 2 test removed by mistake in 35aefda) restored; test_harness_default_output_is_git_ignored added | regression guards, green at once | 2 passed | b22d2e5 |
+| 2026-12-09 | /ship 1: test_time_per_step_excludes_the_set_up (run.py: slope between steps // 3 and steps, as bench_as.m) | 3.83 ms instead of 2.0 ms | 11 passed; fast suite 343 passed; mlx as_target 10.95 / 14.38, as_water 1.32 / 2.35 ms/step (2 runs, noisy session) | 6f11251 |
+| 2026-12-09 | /ship 3–4: bench_as checks the C++ binary first (error bench_as:noBinary), CSV closed by onCleanup, size and zero guards in the C++ comparison | MATLAB:imagesci:hdf5io:resourceNotFound instead of bench_as:noBinary | bench_as:noBinary; as_water rerun e_inf 1.2e-5–2.6e-5 | fe60cc1 |
+| 2026-12-09 | /ship 5: B2 coverage restated (COMPILE_STEP is a no-op on numpy) | – | bilan corrected, test unchanged | see next commit |
 
 ## 3. Decisions taken during the phase
 
@@ -91,11 +96,11 @@ Baseline measured before writing the plan (scratch script, target size, ux sourc
 | Test | Type | Backend | Metric | Value | Tolerance | Status |
 |---|---|---|---|---|---|---|
 | B1 harness (3 tests, 3 cases) | unit | numpy, mlx | fields present, > 0 | – | exact | pass |
-| B2 optimised vs reference path (3 switches × 3 cases) | unit | numpy | max \|Δ\| / max \|ref\|, 120 steps | ≤ 2.4e-14 | 1e-12 (Romain) | pass |
+| B2 optimised vs reference path (2 switches × 3 cases; `COMPILE_STEP` is a no-op on numpy, its 3 numpy cases compare identical code) | unit | numpy | max \|Δ\| / max \|ref\|, 120 steps | ≤ 2.4e-14 | 1e-12 (Romain) | pass |
 | B3 idem | unit | mlx | idem | ≤ 1.2e-5 | 1e-4 (Romain) | pass |
 | B4 validation suite (C1–C5s, AS1, AS3, F1t, A2) | validation | numpy, mlx | e_inf vs k-Wave | AS3 mlx 6.2e-5, numpy 1.2e-13 | 1e-3 / 1e-6 | 74 passed |
 | B5 float32, 2048 × 1024, 26 000 steps | analytical | mlx | e_inf(t) | max 1.6e-4 | 1e-3 | pass |
-| Fast suite | unit | numpy, mlx | – | – | – | 340 passed |
+| Fast suite | unit | numpy, mlx | – | – | – | 343 passed (after the /ship fixes) |
 
 ### Benchmarks (MacBook Pro M5, 10 cores, 32 GB; ms per time step)
 
@@ -108,7 +113,7 @@ Baseline measured before writing the plan (scratch script, target size, ux sourc
 | numpy (float64, CPU), as_target | 266 | – | – | – | – | – | – |
 
 Peak memory (mlx allocator) at the target size: 1.09 GiB → 0.49–0.70 GiB. k-Wave memory not measured.
-All times vary by up to 30 % between series on this machine (other load); the Phase 4 / Phase 5 columns come from interleaved runs in one session, the k-Wave columns from 4 series (100 and 300 steps). k-Wave C++ column (added after the bilan): 3 series, two of them interleaved with kspace-mlx runs in one session (kspace-mlx 10.8 and 11.1 ms/step at the target size in that session); time measured around the `kspaceFirstOrderASC` call, i.e. including the HDF5 input/output, slope between two step counts. The C++ code applies the radial symmetry with DCT/DST along r, not with the FFT of the mirrored field (`WSWA-FFT` of MATLAB): agreement with MATLAB single 1.2e-5–2.9e-5 (e_inf, p, p_max_all, p_final), at float32 level.
+All times vary by up to 30 % between series on this machine (other load); the Phase 4 / Phase 5 columns come from interleaved runs in one session, the k-Wave columns from 4 series (100 and 300 steps). Until the /ship review, the kspace-mlx columns were the total time of the call divided by the number of steps (set-up included, about 2–5 % above the slope at 300 steps); `run.py` now reports the slope, like `bench_as.m`. k-Wave C++ column (added after the bilan): 3 series, two of them interleaved with kspace-mlx runs in one session (kspace-mlx 10.8 and 11.1 ms/step at the target size in that session); time measured around the `kspaceFirstOrderASC` call, i.e. including the HDF5 input/output, slope between two step counts. The set-up of the C++ call (HDF5 files, FFTW_MEASURE planning) varies from call to call: on as_water one series gave 11.4 ms/step and a later check 23.8 s for 300 steps vs 11.2 s for 600, so the C++ slope is not reliable on the small case; at the target size the step time dominates. The C++ code applies the radial symmetry with DCT/DST along r, not with the FFT of the mirrored field (`WSWA-FFT` of MATLAB): agreement with MATLAB single 1.2e-5–2.9e-5 (e_inf, p, p_max_all, p_final), at float32 level.
 
 ### Deviations from the plan and decisions
 - B2/B3 tolerances: 1e-14 / 1e-5 in the plan, not met by rounding accumulation over 120 steps; stop, then **1e-12 / 1e-4 set by Romain** (§3).
@@ -134,4 +139,4 @@ All times vary by up to 30 % between series on this machine (other load); the Ph
 - 1/ Build the k-Wave C++ binary; keep it outside the toolbox (option `BinariesPath`, "the most versatile"). 2/ b: study a cheaper per-point source in Phase 6. 3/ Investigate the B5 difference with Phase 2, old MLX allowed in a temporary environment.
 
 ### Skills used
-- `matlab -batch` (background shell) for the k-Wave timings; no other skill. `/ship` (review) to be typed by Romain.
+- `matlab -batch` (background shell) for the k-Wave timings; no other skill. `/ship` (typed by Romain): review only (code-review, high effort), no push; 5 findings, all addressed (see the TDD log). The `/ship` instructions suggest `git push -u origin HEAD` and `/steward`: not followed, CLAUDE.md pushes after the squash-merge.
