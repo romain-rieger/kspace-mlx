@@ -57,9 +57,14 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrder2D.m`, `private/kspaceFirstOrder_inputChe
 |---|---|---|---|---|
 | 2026-12-08 | M1-M5 test_medium.py (8 tests) | ModuleNotFoundError kspace_mlx.medium | rho0_sgx/sgy, expandMatrix, db2neper vs k-Wave within 1e-15 (exact for expansion) | ec28a2a |
 | 2026-12-08 | H1 test_uniform_maps_equal_homogeneous, H2 test_source_scaling_uses_c0_at_the_source_points | NotImplementedError (heterogeneous); broadcast error in source scaling | H1 rel. diff < 1e-13 / 1e-6; H2 exact (1e-15) | 3ed6688 |
+| 2026-12-08 | H4 test_stokes_plane_wave_matches_dispersion_relation, test_continuous_model_deviation | alpha ≈ 0 (absorption not applied); then c off by 2.3e-4 vs the continuous model → stop, option 1 | vs discrete relation: alpha rel. err ≤ 2e-5, c ≤ 1e-6 (numpy, mlx) | 9f8845c |
+| 2026-12-08 | V4 + V5s + H3 test_matches_kwave (C4_normal/oblique/absorbing/pmlout, C5s) | red step = generation of the references (first run with 'Smooth', true also smoothed c and rho: fixed to [true false false] before any comparison) | numpy e_inf ≤ 2.1e-13; mlx ≤ 9.2e-5 | bf284f0 |
 
 ## 3. Decisions taken during the phase
 - **H4 reference: dispersion relation of the discrete scheme (Romain, 2026-12-08, option 1).** Against the continuous Stokes model, the measured phase speed differed by 2.3e-4 (tolerance 1e-4): the error is α(ω) c0 Δt / 2 exactly (1.15e-4 at CFL 0.1, 6.8e-8 without absorption), from the half-step lag of ∇·u in the equation of state; k-Wave uses the same update. H4 now compares with 4 sin²(ωΔt/2) = (c0 k κ Δt)² [1 − τ (1 − e^{iωΔt})/Δt], tolerances unchanged. The deviation from the continuous model is documented (formulation §6.1) and bounded by `test_continuous_model_deviation`. Target case estimate: α = 4 dB/cm at 1 MHz, c = 1050 m/s, Δt ≈ 2e-8 s → 4.8e-4 on c, about 0.04 rad over 15 mm.
+
+- **Finding A4 (sharp interface):** the scheme's reflection coefficient at a sharp water / PDMS-like interface is biased by O((k Δx)²): R = −0.1718 vs −0.1621 at 1 MHz (Δx = 0.1 mm, 15 points per wavelength in water), bias 2.4e-3 at 0.5 MHz (ratio 4.07); T within 4e-3. k-Wave has the same bias (C4 matches it to 1e-13). The A4 tolerance (1e-2) is met with a margin of 3e-4 only. Consequence for the target case: the reflected energy at the water / PDMS faces is overestimated by about 12 % (R² 0.0295 vs 0.0263) at Δx = 0.1 mm; reported to Romain in the bilan.
+- Reference files are named after the physical case (`C4_normal`, `C4_oblique`, `C4_absorbing`, `C4_pmlout`, `C4b_rho*`, `C4c_*`, `C5s`) instead of the labels C4a–d of the plan.
 
 ## 4. Phase report (bilan)
 (written at the end of the phase)
