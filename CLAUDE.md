@@ -74,7 +74,8 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 - Remote: `https://gitlab.pmcs2i.ec-lyon.fr/rrieger/kspace-mlx` (GitLab, **public** project; git remote `origin` = `git@gitlab.pmcs2i.ec-lyon.fr:rrieger/kspace-mlx.git`). Use `git` and, when needed, `glab` (GitLab CLI). GitLab has *merge requests*, not pull requests. Never use `gh` (GitHub CLI).
 - One branch per phase: `phase-<n>-<slug>`, created from `main`.
 - During a phase: commit locally as often as the TDD cycle requires. **No push.**
-- After Romain approves the report: merge the phase branch into `main`, tag `phase-<n>`, push `main` and the tag. Ask for confirmation before the push itself.
+- After Romain approves the report: squash-merge the phase branch into `main`, tag `phase-<n>`, push `main`, the tag **and the phase branch** (decided by Romain, 2026-12-09, from Phase 3 on: the commit hashes of the TDD log in `docs/progress/phase-<n>.md` must resolve on the public project). Before pushing the phase branch, check that none of its commits holds personal data or paths. Ask for confirmation before the push itself.
+- Exception: `phase-2-sources-sensors` stays local (commit f633a72 holds a personal path); its TDD log hashes do not resolve publicly.
 - Never force-push. Never rewrite history that has been pushed.
 - Everything pushed is public (rule revised by Romain, 2026-12-09). **Forbidden:** personal data and credentials, personal paths (use environment variables such as `KWAVE_PATH`). **Allowed:** simulation parameters, geometry and material properties, including those of Romain's real case (they give the work a concrete context). **Unpublished raw measurements** (hydrophone maps, radiation-force-balance results and anything derived directly from them): only after publication or explicit agreement of Romain. Personal paths and unpublished measurements live in `CLAUDE.local.md` (not tracked).
 
