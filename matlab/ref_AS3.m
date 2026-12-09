@@ -4,6 +4,10 @@
 %   diameter 30 mm and length 15 mm (c = 1050 m/s, rho = 1030 kg/m^3, Stokes absorption
 %   alpha = 2 dB/(MHz^2 cm)) at 157 mm from the piston; air behind it as a Dirichlet
 %   pressure source p = 0 (alpha_coeff = 0 there). dx = 0.3 mm, PML outside (20 points).
+%   Effective sizes (docs/formulation.md §5, finding AS2: a disc r_j <= N dr acts as a radius
+%   (N + 1/2) dr): piston N = round(a/dx) = 48, diameter 29.1 mm; cylinder N = 50, diameter
+%   30.3 mm. The k-Wave comparison does not depend on it; for a 28.575 mm piston use
+%   N = round(a/dx - 1/2) (/ship review of Phase 4, finding 4).
 %   matlab -batch "addpath(genpath(getenv('KWAVE_PATH'))); cd matlab; ref_AS3"
 dx = 0.3e-3; Nx = 600; Ny = 100; f0 = 1e6;
 c_w = 1477.7; rho_w = 998.5; c_s = 1050; rho_s = 1030; alpha_s = 2;

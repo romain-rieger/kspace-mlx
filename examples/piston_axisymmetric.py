@@ -36,7 +36,7 @@ from kspace_mlx.solver_as import kspace_first_order_as
 backend = sys.argv[1] if len(sys.argv) > 1 else "mlx"
 c0, rho0, f0, u0 = 1477.7, 998.5, 1e6, 0.05  # water at 18.5 degC; [m/s], [kg/m^3], [Hz], [m/s]
 dx = 0.2e-3  # 7.4 points per wavelength
-Nx, Ny = 820, 140  # 164 mm x 28 mm; 860 x 160 with the PML outside (small prime factors)
+Nx, Ny = 824, 140  # 165 mm x 28 mm; 864 x 160 = (2^5 3^3) x (2^5 5) with the PML outside
 x_src = 10
 n_a = 71  # effective radius (71 + 1/2) dx = 14.30 mm, i.e. 28.6 mm diameter
 a_eff = (n_a + 0.5) * dx

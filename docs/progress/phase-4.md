@@ -1,6 +1,6 @@
 # Phase 4 — Axisymmetric solver
 
-Status: plan written
+Status: executed; /ship review handled; bilan pending
 Branch: `phase-4-axisymmetric`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -47,7 +47,7 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `private/getPML.m`, `private/kspac
 - Absorption: any `alpha_coeff` selects Stokes (no `alpha_mode` needed); `alpha_power` ≠ 2 is ignored with a warning; `alpha_mode` `'no_absorption'`/`'no_dispersion'` and `alpha_filter` are errors.
 - Source scaling: as in 2D (N = 2, Δx used for p and u_x, Δr for u_r), with c0 at the source points.
 - Sensors: as in 2D; `u_non_staggered` uses the periodic half-cell shift on the Ny grid along r, not the WSWA symmetry (as k-Wave; settles the **[verify]** of formulation §4 by AS1).
-- `PMLInside` check: 2·pml_x < Nx and pml_y < Ny.
+- `PMLInside` check: 2·pml_x < Nx and pml_y < Ny. **Corrected after /ship (finding 3):** k-Wave rejects only 2·pml_x > Nx or pml_y > Ny (`kspaceFirstOrder_inputChecking.m`, l. 1379); the AS solver now does the same.
 
 ## 2. TDD log
 
@@ -67,6 +67,8 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `private/getPML.m`, `private/kspac
 - **AS1 end time 6 µs (p0, piston, focus), 14 µs (hetero):** at 14 µs the field had left the grid and p_final was 1e-4 of the field maximum, at the float32 floor (k-Wave single vs double: 4e-3–9e-3). Rule of the Phase 3 bilan applied (outputs decayed to the float32 floor are not recorded); the references, not yet committed, were regenerated with a shorter run so that p_final stays significant.
 - **Finding AS2 (effective piston radius):** a source disc r_j ≤ N_a Δr radiates as a piston of radius (N_a + ½) Δr: max on-axis error 2.0e-3 with a_eff = 30.5 Δr, 6.4e-2 with 30 Δr, 6.0e-2 with 31 Δr. For a transducer of radius a, choose N_a = a/Δr − ½ (e.g. a = 14.29 mm, Δr = 0.1 mm: N_a = 142, a_eff = 14.25 mm, or adjust Δr).
 - **E1 source off the axis (Romain, 2026-12-09):** with a smoothed p0 disc on the axis, the discrete energy drops by 1.5e-2–1.7e-2 in the first steps, then stays constant (no growth). The same energy is conserved to 4e-10 by the 2D Cartesian solver, and the scheme matches kspaceFirstOrderAS to 1e-10 (AS1), so the loss belongs to the WSWA-FFT scheme near the axis (radial operators not exactly adjoint in the r-weighted inner product; not proven). Exact r-integration of the band-limited fields gives 5.4e-3, so it is not only a quadrature effect. Decision: E1 asserts the r = 60 Δr ring (tolerance 1e-3); the on-axis case is measured and reported without threshold.
+- **R2 reference method (deviation from the plan):** the plan announced a check of the FFT operators against an independent DTT implementation (scipy DCT/DST, WSWA form). R2 uses instead a modal expansion (a band-limited field written on the WSWA basis functions and differentiated analytically, then solved for its coefficients). Reason: it is independent of both the FFT and the DTT code paths and gives the exact derivative of the same discrete field; agreement ≤ 6e-15. The DTT form `'WSWA'` is therefore not used anywhere.
+- **/ship review (2026-12-09), 7 findings:** 1–3 fixed (medium given as an object; `alpha_power` alone and `alpha_mode` alone handled as in k-Wave; PMLInside limit as in k-Wave, which required changing the limit tested in S1); 4: `ref_AS3.m` header corrected (effective piston Ø 29.1 mm, cylinder Ø 30.3 mm by the AS2 rule; reference unchanged); 5: example grid made FFT-friendly; 6: AS1 reference regeneration submitted to Romain in the bilan; 7: this entry and the status line. The 2D solver keeps its stricter PML check (`2·pml ≥ N` rejected, test of Phase 3): aligning it on k-Wave would change a test of an earlier phase, so it is an open question of the bilan.
 
 ## 4. Phase report (bilan)
 (written at the end of the phase)
