@@ -10,6 +10,9 @@ function bench_as(file, steps, out, binaries_path)
 %   'BinaryPath'), binary kspaceFirstOrder-OMP in the folder binaries_path, single
 %   precision), and prints e_inf of its sensor data against the MATLAB single run at max(steps).
 %   matlab -batch "addpath(genpath(getenv('KWAVE_PATH'))); cd matlab; bench_as('<file>', [100 300], '<csv>')"
+if nargin > 3 && (isempty(binaries_path) || ~isfile(fullfile(binaries_path, 'kspaceFirstOrder-OMP')))
+    error('bench_as:noBinary', 'kspaceFirstOrder-OMP not found in ''%s'' (is KWAVE_CPP_BIN set?).', binaries_path);
+end
 rd = @(n) h5read(file, ['/' n]);
 has = @(n) any(strcmp({h5info(file).Datasets.Name}, n));
 Nx = double(rd('Nx')); Ny = double(rd('Ny')); dx = double(rd('dx')); dt = double(rd('dt'));
@@ -33,6 +36,7 @@ end
 sensor = struct('mask', logical(rd('sensor_mask').'), 'record', {strsplit(char(string(rd('record'))), ',')});
 pml = double(rd('pml_size')); inside = logical(rd('pml_inside'));
 fid = fopen(out, 'w');
+close_csv = onCleanup(@() fclose(fid));  % also on error
 fprintf(fid, 'solver,cast,Nx,Ny,steps,seconds\n');
 casts = {'single', 'off'};
 if nargin > 3, casts = [casts {'cpp'}]; end
@@ -68,11 +72,17 @@ for cast = casts
         fprintf('%s %s %d steps: %.2f s\n', solver, cast{1}, n, t);
     end
 end
-fclose(fid);
+clear close_csv
 if ~isempty(cpp)
     for f = fieldnames(ref).'
         a = double(ref.(f{1})); b = double(cpp.(f{1}));
-        fprintf('C++ vs MATLAB single, %s: e_inf = %.3e\n', f{1}, max(abs(b(:) - a(:))) / max(abs(a(:))));
+        if ~isequal(size(a), size(b))
+            fprintf('C++ vs MATLAB single, %s: sizes differ (%s vs %s), not compared\n', f{1}, mat2str(size(b)), mat2str(size(a)));
+        elseif max(abs(a(:))) == 0
+            fprintf('C++ vs MATLAB single, %s: MATLAB field is zero, max|C++| = %.3e\n', f{1}, max(abs(b(:))));
+        else
+            fprintf('C++ vs MATLAB single, %s: e_inf = %.3e\n', f{1}, max(abs(b(:) - a(:))) / max(abs(a(:))));
+        end
     end
 end
 end
