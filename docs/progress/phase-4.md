@@ -1,0 +1,60 @@
+# Phase 4 — Axisymmetric solver
+
+Status: plan written
+Branch: `phase-4-axisymmetric`
+
+## 1. Plan (written before any code; Romain is not asked to approve it)
+
+### Skills used
+- `matlab -batch` in a background shell: reference runs (`matlab/ref_AS*.m`) and short checks of k-Wave conventions.
+- End of phase: `/ship` (review only), typed by Romain.
+
+### Scope
+- In scope: `kspace_first_order_as`, equivalent to k-Wave 1.4.1 `kspaceFirstOrderAS` with `RadialSymmetry='WSWA-FFT'` (the default and the option used in the target case): x axial (first array axis), y = r ≥ 0 radial (second axis, r_j = j Δr, j = 0 … Ny − 1, the axis on the first column); every Phase 2–3 feature (p0; p and u sources in all modes, one or per-point signals; all sensor outputs; heterogeneous c0, ρ0, `alpha_coeff`; Stokes absorption; Dirichlet free surface); PML inside or outside (outside: x on both sides, r on the outer side only); both backends. Validation cases AS1 (variants), AS2, AS3; energy check.
+- Out of scope: `RadialSymmetry` = `'WSWS-FFT'`, `'WSWA'`, `'WSWS'` (`NotImplementedError`; the DTT form `'WSWA'` is used in a unit test only, as an independent check of the FFT form); nonlinearity; performance work (Phase 5: the mirrored grid makes each FFT 4 times larger along r).
+
+### Tasks (in order)
+1. Commit this plan.
+2. Refactor `solver2d.py` without changing its behaviour: the spectral gradient / divergence and the k-space source correction become a small operator object, so that the time loop is shared by the Cartesian and the axisymmetric solvers. The fast suite and C1–C5s must pass unchanged.
+3. `kspace_mlx/radial.py` — WSWA-FFT operators: mirroring of the fields to the 4·Ny grid, radial gradient of p on the staggered grid, (1/r) ∂(r u_r)/∂r back on the regular grid, k-space operators on the expanded grid. Tests R1–R3.
+4. `kspace_mlx/solver_as.py`: `kspace_first_order_as` (grid, one-sided radial PML, PML-outside expansion, p0 smoothing on the mirrored grid, Stokes as default absorption, sources, sensors). Tests S1–S3.
+5. MATLAB: `kmx_run_case.m` gains an axisymmetric option; `ref_AS1.m` (variants), `ref_AS3.m`. Validation AS1, AS3 on both backends.
+6. AS2 (baffled piston, on-axis field vs the exact solution) and E1 (energy).
+7. Example `examples/piston_axisymmetric.py`; `docs/formulation.md` §5; phase report; stop for `/ship`.
+
+### Tests
+
+| ID | Test | Type | Reference | Metric | Tolerance | Backends |
+|---|---|---|---|---|---|---|
+| R1 | radial derivative of a WSWA-compatible band-limited field p = cos((2m+1)π r / (2R)) cos(k_x x), R = Ny Δr: ∂p/∂r on the staggered grid r + Δr/2 (κ = 1) | unit | analytical | e_rel (max) | 1e-12 / 1e-5 (CLAUDE.md, spectral unit tests; N ≤ 256 rule applied to the expanded grid) | numpy, mlx |
+| R2 | WSWA-FFT gradient and divergence (with the u_r/r term, κ ≠ 1) = the same operators written with discrete trigonometric transforms (DCT/DST of `scipy.fft`, WSWA symmetry) | unit | independent DTT implementation | e_rel (max) | 1e-12 | numpy |
+| R3 | mirroring: the expanded fields have the WSWA symmetries (p, u_x: even about r = 0, odd about r = R; u_r: odd about 0, even about R, staggered; u_r/r: even about 0, odd about R, staggered) | unit | definition | exact | 0 | numpy |
+| S1 | input checks: `RadialSymmetry` other than `'WSWA-FFT'` → `NotImplementedError`; `alpha_coeff` without `alpha_mode` → Stokes (as k-Wave); `alpha_mode` `'no_absorption'`/`'no_dispersion'` → error; PML inside larger than the grid → error | unit | k-Wave 1.4.1 input checking | — | — | numpy |
+| S2 | radial PML on the outer side only; PML outside expands x on both sides, r on the outer side only; `*_final`, `*_all` returned on the user grid | unit | k-Wave `getPML`, `expandGridMatrices` | exact | 0 | numpy |
+| S3 | p0 smoothing on the mirrored 4·Ny grid, then trimmed | unit | k-Wave `smooth` on the mirrored p0, stored in `tests/reference/as_smooth.h5` | e_rel | 1e-14 | numpy |
+| V-AS1 | AS1 vs `kspaceFirstOrderAS`: (a) smoothed p0 on and off the axis, PML inside; (b) ux additive disc (piston, one signal) with uy additive, PML outside; (c) p additive per-point signals (focused annulus), sensors on the axis; (d) two layers + Stokes `alpha_coeff` map + Dirichlet air, ux source, PML outside. Recorded: p, p_final, u_non_staggered, p_max_all, u_final, I_avg (by variant) | validation | k-Wave double / single | e_inf, e_2 | 1e-6 / 1e-3 | numpy, mlx |
+| V-AS3 | AS3: generic target-like case: planar piston Ø 28.575 mm at 1 MHz in water (c = 1477.7 m/s), PDMS (Sylgard 184) cylinder Ø 30 × 15 mm (c = 1050 m/s, ρ = 1030 kg/m³, α = 2 dB/(MHz² cm)) at 157 mm, air (Dirichlet p = 0) behind the cylinder; Δx = 0.3 mm; sensors on the axis and off axis, p_max_all | validation | k-Wave double / single | e_inf | 1e-6 / 1e-3 | numpy, mlx |
+| A-AS2 | AS2: on-axis CW amplitude of a pressure-source disc of radius a (monopole layer = baffled piston, Rayleigh) vs p(z) = 2 P0 \|sin(k (√(z² + a²) − z)/2)\|, a = 3 mm, f0 = 1 MHz, 15 points per wavelength; P0 = plane-wave amplitude of the source (Phase 2, A1); effective radius a_eff = (N_a + ½) Δr for a mask r_j ≤ N_a Δr | analytical | Rayleigh integral on the axis | max \|p − p_th\| / (2 P0) over z ∈ [0.5, 4] a²/λ | 2e-2 (to be confirmed by Romain) | numpy |
+| E1 | energy: lossless homogeneous medium, smoothed p0 ring off the axis plus a disc on the axis, PML far away; E = Σ 2π r [p²/(2ρc²) + ρ u^{n−½}·u^{n+½}/2] ΔxΔr (each field at its own grid points) constant until the wave reaches the PML | analytical | conservation | max \|E(n) − E(0)\| / E(0) | 1e-3 (to be confirmed by Romain) | numpy |
+
+### Physical assumptions and k-Wave conventions relied upon
+Read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `private/getPML.m`, `private/kspaceFirstOrder_expandGridMatrices.m`, `private/kspaceFirstOrder_inputChecking.m`, `private/kspaceFirstOrder_createStorageVariables.m`, `private/kspaceFirstOrder_scaleSourceTerms.m`), not transcribed:
+- Equations (Treeby, Wise & Cox, JASA 148(4) 2020): ∂u_x/∂t = −(1/ρ0) ∂p/∂x, ∂u_r/∂t = −(1/ρ0) ∂p/∂r, ∂ρ_x/∂t = −ρ0 ∂u_x/∂x, ∂ρ_r/∂t = −ρ0 (∂u_r/∂r + u_r/r), p = c0²(ρ_x + ρ_r [+ τ ρ0 ∇·u]). The u_r/r term goes entirely into ρ_r.
+- WSWA-FFT: the fields are mirrored to a grid of 4·Ny points along r (period 4R, R = Ny Δr) with the symmetries of R3; p and u_x are zero at r = R by antisymmetry (the outer PML makes this boundary irrelevant). u_r/r is evaluated at the staggered points r_{j+½} (never 0), mirrored with its own symmetry, transformed, added to i k_r F(u_r), and shifted back to the regular grid with κ applied to the sum. The x derivatives are also computed on the expanded grid (κ depends on |k| of the expanded grid).
+- κ = sinc(c_ref |k| Δt/2) and the source correction cos(c_ref |k| Δt/2) with |k| of the expanded grid; additive sources are mirrored with the symmetry of the field they act on (p, u_x: as p; u_r: as u_r).
+- Radial PML: outer side only (`getPML(…, axisymmetric = true)`); PML outside: grid enlarged by 2·pml_x along x and pml_y along r; medium maps extended by edge replication on the same sides; p0 and masks padded with zeros; `*_final` and `*_all` on the user grid (rows pml_x … , columns 0 … Ny − 1).
+- p0 smoothing (`Smooth`): on the p0 mirrored to 4·Ny with the p symmetry, then trimmed, max restored.
+- Absorption: any `alpha_coeff` selects Stokes (no `alpha_mode` needed); `alpha_power` ≠ 2 is ignored with a warning; `alpha_mode` `'no_absorption'`/`'no_dispersion'` and `alpha_filter` are errors.
+- Source scaling: as in 2D (N = 2, Δx used for p and u_x, Δr for u_r), with c0 at the source points.
+- Sensors: as in 2D; `u_non_staggered` uses the periodic half-cell shift on the Ny grid along r, not the WSWA symmetry (as k-Wave; settles the **[verify]** of formulation §4 by AS1).
+- `PMLInside` check: 2·pml_x < Nx and pml_y < Ny.
+
+## 2. TDD log
+
+| Date | Test | Red (reason of failure) | Green (key number) | Commit |
+|---|---|---|---|---|
+
+## 3. Decisions taken during the phase
+
+## 4. Phase report (bilan)
+(written at the end of the phase)
