@@ -1,10 +1,14 @@
-function bench_as(file, steps, out)
+function bench_as(file, steps, out, binaries_path)
 % BENCH_AS Time kspaceFirstOrderAS / kspaceFirstOrder2D on a case exported by benchmarks/run.py.
 %   bench_as(file, steps, out): file = HDF5 inputs (python3 benchmarks/run.py --case <name>
 %   --export <file> --steps max(steps)); steps = vector of step counts; out = CSV file.
 %   For each DataCast ('single', 'off') and each step count, the wall-clock time of the
 %   k-Wave call is measured; the time per step is the slope between the step counts,
 %   which removes the precomputation time.
+%   bench_as(file, steps, out, binaries_path): also times the C++ code (kspaceFirstOrderASC /
+%   kspaceFirstOrder2DC, option 'BinaryPath' (the k-Wave help says 'BinariesPath', the code reads
+%   'BinaryPath'), binary kspaceFirstOrder-OMP in the folder binaries_path, single
+%   precision), and prints e_inf of its sensor data against the MATLAB single run at max(steps).
 %   matlab -batch "addpath(genpath(getenv('KWAVE_PATH'))); cd matlab; bench_as('<file>', [100 300], '<csv>')"
 rd = @(n) h5read(file, ['/' n]);
 has = @(n) any(strcmp({h5info(file).Datasets.Name}, n));
@@ -30,24 +34,45 @@ sensor = struct('mask', logical(rd('sensor_mask').'), 'record', {strsplit(char(s
 pml = double(rd('pml_size')); inside = logical(rd('pml_inside'));
 fid = fopen(out, 'w');
 fprintf(fid, 'solver,cast,Nx,Ny,steps,seconds\n');
-for cast = {'single', 'off'}
+casts = {'single', 'off'};
+if nargin > 3, casts = [casts {'cpp'}]; end
+ref = []; cpp = [];
+for cast = casts
     for n = steps
         kgrid.setTime(n, dt);
         source = src0;
         for f = {'ux', 'p'}
             if isfield(source, f{1}), source.(f{1}) = source.(f{1})(:, 1:n); end
         end
-        args = {'PMLSize', pml, 'PMLInside', inside, 'DataCast', cast{1}, 'PlotSim', false};
         t0 = tic;
-        if strcmp(solver, 'as')
-            kspaceFirstOrderAS(kgrid, medium, source, sensor, args{:}, 'RadialSymmetry', 'WSWA-FFT');
+        if strcmp(cast{1}, 'cpp')
+            args = {'PMLSize', pml, 'PMLInside', inside, 'BinaryName', 'kspaceFirstOrder-OMP', ...
+                'BinaryPath', [strip(binaries_path, 'right', filesep) filesep]};
+            if strcmp(solver, 'as')
+                sd = kspaceFirstOrderASC(kgrid, medium, source, sensor, args{:});
+            else
+                sd = kspaceFirstOrder2DC(kgrid, medium, source, sensor, args{:});
+            end
         else
-            kspaceFirstOrder2D(kgrid, medium, source, sensor, args{:});
+            args = {'PMLSize', pml, 'PMLInside', inside, 'DataCast', cast{1}, 'PlotSim', false};
+            if strcmp(solver, 'as')
+                sd = kspaceFirstOrderAS(kgrid, medium, source, sensor, args{:}, 'RadialSymmetry', 'WSWA-FFT');
+            else
+                sd = kspaceFirstOrder2D(kgrid, medium, source, sensor, args{:});
+            end
         end
         t = toc(t0);
+        if n == max(steps) && strcmp(cast{1}, 'single'), ref = gather(sd); end
+        if n == max(steps) && strcmp(cast{1}, 'cpp'), cpp = sd; end
         fprintf(fid, '%s,%s,%d,%d,%d,%.4f\n', solver, cast{1}, Nx, Ny, n, t);
         fprintf('%s %s %d steps: %.2f s\n', solver, cast{1}, n, t);
     end
 end
 fclose(fid);
+if ~isempty(cpp)
+    for f = fieldnames(ref).'
+        a = double(ref.(f{1})); b = double(cpp.(f{1}));
+        fprintf('C++ vs MATLAB single, %s: e_inf = %.3e\n', f{1}, max(abs(b(:) - a(:))) / max(abs(a(:))));
+    end
+end
 end

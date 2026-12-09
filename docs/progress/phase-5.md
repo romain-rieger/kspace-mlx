@@ -64,6 +64,15 @@ Baseline measured before writing the plan (scratch script, target size, ux sourc
 - Dirichlet source: scatter vs `where` on a mask, 82 350 air points at the target size: 0.31 vs 0.25 ms per call; not worth a change.
 - k-Wave C++ binary: not installed (no `binaries/` folder in the toolbox; `kspaceFirstOrderASC.m` exists and calls it). Building it on macOS needs the C++ sources and HDF5, FFTW and an OpenMP runtime (none installed with Homebrew). Installing system packages is outside the phase scope: question for Romain.
 - The precomputation is placed after the last host-to-device copy, so that `test_no_host_to_device_copy_inside_the_time_loop` (which takes the first FFT as the start of the loop) keeps its meaning; the test is unchanged.
+- B5 vs Phase 2 (Romain's question 3/, after the bilan). Same script, mlx 0.32.5 in every run (installed 2026-12-07, never updated):
+  | Code | c0 in the script | max e_inf (step) | e_inf at 25 999 |
+  |---|---|---|---|
+  | tag `phase-2` | 1482.0 | 1.557e-4 (24 000) | 8.03e-5 |
+  | Phase 5 (HEAD) | 1482.0 | 1.557e-4 (24 000) | 8.03e-5 |
+  | 3467dd3 (Phase 2 F1 rerun, first Metal FFT) | 1477.7 | 5.359e-4 (24 000) | 2.25e-4 |
+  | Phase 5 (HEAD) | 1477.7 | 5.359e-4 (24 000) | 2.25e-4 |
+  The difference comes entirely from the sound speed of the script (changed from 1477.7 to 1482 m/s in dc66597, Phase 2 /ship), not from the FFT kernel or the Phase 5 changes: both codes give identical numbers at the same c0. A 0.3 % change of c0 changes dt and the phase of the packet at the checkpoints, and the float32 error of this narrow-band case varies by a factor 3 with it. Both values meet the 1e-3 criterion. Consequence: a single run of B5 is not a sharp measure of the float32 error; the bound to keep in mind is about 5e-4 at 26 000 steps.
+- k-Wave C++ binary (Romain's answer 1/): sources `waltsims/k-wave-omp-darwin` (k-Wave C++ 1.3, build 2.17, macOS port), Homebrew fftw 3.3.11, hdf5 2.3.0, libomp 23.1.7, cmake 4.5.1; clone and build in a folder outside the repository, binary passed with `BinaryPath` (the k-Wave help says `BinariesPath`; `kspaceFirstOrder3DC.m` reads `BinaryPath`). First build: every axisymmetric run failed with "Cannot create plan 1D real-to-real FFT of kind 5 in y": the macOS port added `defined(__APPLE__)` to some compiler guards of the FFTW code but not to the creation of the real-to-real plans (DCT/DST along r) nor to several executions of the 1D FFTs along x, which with Apple clang would have been skipped silently. Local patch: the same guard added in `FftwRealMatrix.cpp` and `FftwComplexMatrix.cpp` (10 lines, 2D/AS paths only). The C++ code uses DCT/DST for the radial symmetry, not the FFT of the mirrored field (`WSWA-FFT` in MATLAB): agreement with MATLAB is expected at float32 level, not at 1e-6.
 
 ## 4. Phase report (bilan)
 
@@ -110,14 +119,18 @@ All times vary by up to 30 % between series on this machine (other load); the Ph
 ### Open questions for Romain
 1/ k-Wave C++ binary (`kspaceFirstOrderASC`): should I try to build it on macOS (Homebrew install of hdf5, fftw, libomp and the k-Wave C++ sources), or should the comparison stay against k-Wave MATLAB only?
 2/ Per-point source (planned for Phase 6): it keeps one forward and one inverse FFT per step for the k-space correction, about +25 % run time at the target size. Acceptable, or should a cheaper path be studied in Phase 6?
-3/ B5 improved compared with Phase 2 (max 1.6e-4 instead of 5.4e-4, same script). None of the Phase 5 changes alters the results of this Cartesian p0 case (COMPILE_STEP: difference 0.0; the other two switches do not act on it); MLX was updated since Phase 2 (now 0.32.5). Cause not identified; the criterion is met in both cases. Should I investigate?
+3/ B5 improved compared with Phase 2 (max 1.6e-4 instead of 5.4e-4): **explained after the bilan, see §3** (sound speed of the script, not the code).
 4/ Reminder (non-blocking for this phase, needed for Phase 6): experimental information still missing to compare the simulations with the measurements: hydrophone calibration at 1 MHz (conversion from volts to pascals), origin of the axial coordinate z of the hydrophone scans, meaning of the labels "BP" and "CP" of the scan files, description of the acquisition chain, and an unresolved point in the processing of the radiation-force-balance measurements. Details in Romain's private notes (not in the repository).
 
 ### Proposed outline for Phase 6 (production case)
 - Romain's case in kspace-mlx: inputs from his k-Wave parameters (dx 0.3 mm water-only, then 0.1 mm with sample), comparison kspace-mlx vs k-Wave on his coarse case.
 - Convergence dx = 0.1 / 0.05 mm (0.05 mm: 4000 × 500, about 4× the memory and 8× the time, to be benchmarked first).
+- Per-point source: study a cheaper k-space source correction than one forward and one inverse FFT per step (Romain, 2026-12-09, answer 2/b), e.g. a low-rank decomposition of the signal matrix (a few corrected masks M_k and signals s_k(n)), with an equivalence test against the FFT path.
 - Per-point pressure source fitted on measured fields; comparison with hydrophone maps and balance power once the open experimental items are settled.
 - Uncertainty budget.
+
+### Answers of Romain to the bilan (2026-12-09)
+- 1/ Build the k-Wave C++ binary; keep it outside the toolbox (option `BinariesPath`, "the most versatile"). 2/ b: study a cheaper per-point source in Phase 6. 3/ Investigate the B5 difference with Phase 2, old MLX allowed in a temporary environment.
 
 ### Skills used
 - `matlab -batch` (background shell) for the k-Wave timings; no other skill. `/ship` (review) to be typed by Romain.
