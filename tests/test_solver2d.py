@@ -114,8 +114,13 @@ def test_no_host_to_device_copy_inside_the_time_loop(monkeypatch, backend_name):
     p0[16, 12] = 1.0
     mask = np.zeros((32, 24), dtype=bool)
     mask[5, 5] = mask[3, 20] = True
-    source = {"p0": p0, "p_mask": mask, "p": np.ones((1, 3)), "u_mask": mask, "ux": np.ones((1, 3))}
-    kspace_first_order_2d(kgrid, {"sound_speed": 1500.0, "density": 1000.0}, source,
-                          {"mask": mask, "record": ("p", "u_non_staggered", "p_max_all")}, backend=backend_name, pml_size=4)
-    first_fft = events.index("fftn")
-    assert "asarray" not in events[first_fft:]
+    # p0 and source.p are exclusive (k-Wave): one run with p0 + ux, one with p + ux
+    # (inputs changed in Phase 3 with Romain's agreement, 2026-12-09; purpose unchanged)
+    line = np.ones((1, 3))
+    for source in ({"p0": p0, "u_mask": mask, "ux": line}, {"p_mask": mask, "p": line, "u_mask": mask, "ux": line}):
+        events.clear()
+        kspace_first_order_2d(kgrid, {"sound_speed": 1500.0, "density": 1000.0}, source,
+                              {"mask": mask, "record": ("p", "u_non_staggered", "p_max_all")},
+                              backend=backend_name, pml_size=4)
+        first_fft = events.index("fftn")
+        assert "asarray" not in events[first_fft:]

@@ -76,7 +76,7 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 - During a phase: commit locally as often as the TDD cycle requires. **No push.**
 - After Romain approves the report: merge the phase branch into `main`, tag `phase-<n>`, push `main` and the tag. Ask for confirmation before the push itself.
 - Never force-push. Never rewrite history that has been pushed.
-- Everything pushed is public: no credentials, no personal paths (use environment variables such as `KWAVE_PATH`), no unpublished experimental data from Romain's lab. This includes the measurements (hydrophone maps, radiation-force-balance calibration) and the geometry of the real set-up when it comes from unpublished reports. Romain's production case and its parameters live outside the repository; their location and values are in `CLAUDE.local.md` (not tracked, never published). Public validation cases use a generic geometry and parameters from the literature.
+- Everything pushed is public (rule revised by Romain, 2026-12-09). **Forbidden:** personal data and credentials, personal paths (use environment variables such as `KWAVE_PATH`). **Allowed:** simulation parameters, geometry and material properties, including those of Romain's real case (they give the work a concrete context). **Unpublished raw measurements** (hydrophone maps, radiation-force-balance results and anything derived directly from them): only after publication or explicit agreement of Romain. Personal paths and unpublished measurements live in `CLAUDE.local.md` (not tracked).
 
 ### Skills
 
@@ -165,7 +165,7 @@ For each case `<case>`:
 3. Metrics, per sensor point and globally:
    - `e_inf = max|p − p_ref| / max|p_ref|`
    - `e_2 = ||p − p_ref||_2 / ||p_ref||_2`
-4. Tolerances (confirmed by Romain after Phase 1, 2026-12-08; to be reviewed at the end of Phase 3, once the real deviations of heterogeneous and absorbing cases are known):
+4. Tolerances (confirmed by Romain after Phase 1, 2026-12-08; reviewed and kept after Phase 3, 2026-12-09: Phase 3 maxima 2.1e-13 numpy, 9.2e-5 mlx):
    - numpy backend vs k-Wave double: `e_inf < 1e-6`
    - mlx backend vs k-Wave single: `e_inf < 1e-3`
    - multi-step analytical tests (e.g. k-space exactness over many time steps): `1e-10` (float64), `1e-3` (float32)
@@ -195,7 +195,7 @@ Revised after the Phase 1 review (2026-12-08). Rule set by Romain: no axisymmetr
 - **Phase 3 — heterogeneous media and Stokes absorption (2D):** heterogeneous `sound_speed`, `density` (ρ0 on the staggered grids), `alpha_coeff`; sharp interfaces; Dirichlet free surface; C4, C4b, C4c, C5s.
 - **Phase 4 — axisymmetric solver** (see `docs/formulation.md` §5), equivalent to `kspaceFirstOrderAS` (`RadialSymmetry='WSWA-FFT'`, PML outside, all Phase 2–3 features): AS1–AS3.
 - **Phase 5 — benchmarks and optimisation** on target sizes (axisymmetric, about 2000 × 250 points, 26 000 steps): `mx.compile`, run time and memory vs k-Wave MATLAB (CPU) and, if it builds on macOS and matches k-Wave MATLAB, the C++ OpenMP binary.
-- **Phase 6 — production case (local, outside the repository):** Romain's transducer and sample (details in `CLAUDE.local.md`): convergence (dx = 0.1, 0.05 mm), comparison with hydrophone maps and radiation-force-balance measurements, source fitted point by point on measured fields, uncertainty budget.
+- **Phase 6 — production case:** Romain's transducer and sample (parameters in "Target case" below; scripts and measurements local, see `CLAUDE.local.md`): convergence (dx = 0.1, 0.05 mm), comparison with hydrophone maps and radiation-force-balance measurements, source fitted point by point on measured fields, uncertainty budget.
 - **Phase 7 — community features and release:** power-law absorption (C5), nonlinearity (C6), packaging, README, examples (including a call from MATLAB through `pyenv`), `CITATION.cff`, first versioned release on the public GitLab project.
 
 Do not start a phase before Romain has approved the previous phase report.
@@ -214,11 +214,16 @@ Do not start a phase before Romain has approved the previous phase report.
 - Host: settled — GitLab PMCS2I (`gitlab.pmcs2i.ec-lyon.fr/rrieger`), public project.
 - Workflow: settled — TDD, full autonomy within a phase (no approval at the start), bilan at the end, push after each approved bilan; `/ship` (review) at phase end; `/skill-workflow` run by Romain himself at key moments.
 - Tolerances: float32 (mlx) unit tests of spectral operators keep the `1e-5` tolerance, and their test functions must satisfy N ≤ 256 and N/(2m) ≤ 16 (m = number of periods of the test function over the grid, i.e. at least 8 periods for N = 256). Reason (Phase 0, `docs/progress/phase-0.md`): the float32 error of a spectral derivative grows with N/m and is 2–3 times larger for prime or badly factored N; worst measured value under this rule: 6.0e-6 (N = 199, m = 7). Validation tolerances: confirmed after Phase 1 (see "Validation protocol"); Phase 1 maxima: 4.2e-13 (numpy vs double), 2.9e-4 (mlx vs single).
-- Target case: axisymmetric simulation of a planar piston transducer in water (about 1 MHz), with an absorbing sample, water/sample interfaces and a free surface (air as `p_mode='dirichlet'`, p = 0). Parameters, k-Wave options in use and the location of Romain's scripts: `CLAUDE.local.md` (private).
+- Target case (Romain, 2026-12-08; public since 2026-12-09): axisymmetric simulation of a planar piston transducer in water, with an absorbing sample, water/sample interfaces and a free surface.
+  - f0 = 1 MHz; planar piston Ø 28.575 mm (a = 14.29 mm, near-field length a²/λ ≈ 138 mm); water at 18.5 °C (c = 1477.7 m/s); bursts of 20 or 200 cycles, Tukey 0.2, PRF 1 kHz, duty cycle 20 %.
+  - Sylgard 184 sample (c ≈ 1050 m/s, ρ = 1030 kg/m³, α = 1–4 dB/cm at 1 MHz) at 157 mm from the piston; water/PDMS interfaces; air as a free surface (`p_mode='dirichlet'`, p = 0).
+  - k-Wave options in use: velocity source (`u_mask`, one `ux` signal, `u_mode='additive'`), Dirichlet p = 0 on air cells, `PMLInside=false`, `PMLSize=20`, `DataCast='single'`, `RadialSymmetry='WSWA-FFT'`; recorded `p`, `u_non_staggered`, `p_max_all`, `p_final`, `u_final`. Planned: per-point pressure source (matrix N_pts × Nt, dirichlet/additive) fitted on measured fields.
+  - Grids: dx = 0.1 mm, about 2000 × 250 + PML, Nt ≈ 17 000–26 000; water only: dx = 0.3 mm.
+  - Location of Romain's scripts and the measurements: `CLAUDE.local.md` (private).
 - Typical target grid sizes: axisymmetric, about 2000 × 250 points + PML, Nt ≈ 17 000–26 000.
 - Nonlinearity: weak in the target case; C6 not required (estimate in `CLAUDE.local.md`).
 - Absorption: `kspaceFirstOrderAS` only supports Stokes absorption (y = 2, `kspaceFirstOrder_inputChecking.m`); power-law absorption is not on the path to the target.
-- Hydrophone map parameters: to be given by Romain before Phase 6 (Claude reminds him).
+- Hydrophone map parameters and hydrophone characteristics (type, effective element diameter, sensitivity vs frequency, directivity, acquisition chain): to be given by Romain; Claude reminds him at every phase until given.
 - k-Wave version installed: settled — k-Wave 1.4.1 (17-Dec-2025), MATLAB R2026a Update 5.
 - CI: settled — the PMCS2I GitLab has no shared runners (Phase 0 check); no `.gitlab-ci.yml`. Tests run locally.
 

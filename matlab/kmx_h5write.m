@@ -28,7 +28,14 @@ for i = 1:numel(names)
         if islogical(value)
             value = uint8(value);
         end
-        h5create(filename, path, size(value), 'Datatype', class(value));
+        if numel(value) > 1e5
+            % large arrays (e.g. per-point source signals, mostly zeros): gzip chunks
+            chunk = min(size(value), [4096 256]);
+            h5create(filename, path, size(value), 'Datatype', class(value), ...
+                'ChunkSize', chunk, 'Deflate', 6);
+        else
+            h5create(filename, path, size(value), 'Datatype', class(value));
+        end
         h5write(filename, path, value);
         h5writeatt(filename, path, 'MATLAB_class', cls);
     else

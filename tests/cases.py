@@ -13,6 +13,7 @@ from kspace_mlx.solver2d import kspace_first_order_2d
 
 REFERENCE_DIR = Path(__file__).parent / "reference"
 SOURCE_FIELDS = ("p0", "p_mask", "p", "p_mode", "u_mask", "ux", "uy", "u_mode")
+MEDIUM_FIELDS = ("sound_speed", "density", "alpha_coeff", "alpha_mode", "alpha_power", "sound_speed_ref")
 
 
 def load(case):
@@ -28,7 +29,7 @@ def run_from_inputs(inputs, backend):
         sensor["record_start_index"] = int(inputs["record_start_index"])
     return kspace_first_order_2d(
         kgrid,
-        {"sound_speed": inputs["sound_speed"], "density": inputs["density"]},
+        {k: inputs[k] for k in MEDIUM_FIELDS if k in inputs},
         source,
         sensor,
         backend=backend,

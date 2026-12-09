@@ -7,10 +7,17 @@ Status: draft written from the published k-Wave papers. Every item marked **[ver
 Coupled first-order equations solved by k-Wave (Treeby et al., JASA 2012):
 
 - Momentum: ∂u/∂t = −(1/ρ0) ∇p
-- Mass (split into Cartesian components ρ_ξ, ξ ∈ {x, y}): ∂ρ_ξ/∂t = −ρ0 ∂u_ξ/∂ξ  (+ convective term u·∇ρ0 for heterogeneous ρ0, **[verify]** how it is handled in practice)
+- Mass (split into Cartesian components ρ_ξ, ξ ∈ {x, y}): ∂ρ_ξ/∂t = −ρ0 ∂u_ξ/∂ξ  (linear form: no convective term u·∇ρ0 in the linear solver of k-Wave; settled by C4, e_inf ≤ 2.1e-13 vs k-Wave double)
 - Equation of state: p = c0² ( ρ + d·∇ρ0 + (B/2A) ρ²/ρ0 − L ρ ),  with ρ = Σ_ξ ρ_ξ
 
-Phase 1 only uses the linear, lossless, homogeneous case: p = c0² Σ_ξ ρ_ξ.
+Phases 1–3 use the linear case: p = c0² Σ_ξ ρ_ξ, plus the Stokes term of §6.1.
+
+**Heterogeneous media** (settled, Phase 3, validations C4, C4b, C4c vs k-Wave 1.4.1):
+- c0, ρ0 and `alpha_coeff` may be maps on the grid. The k-space operator uses c_ref = max(c0) unless `sound_speed_ref` is given; the PML also uses c_ref.
+- ρ0 is needed on the staggered grids for the momentum equation: ρ0,sgx(x + Δx/2) = ½(ρ0(x) + ρ0(x + Δx)), the linear interpolation of k-Wave (`interpn`), with the last row (last column for y) left at ρ0. The mass equation uses ρ0 on the regular grid.
+- Sources are scaled with c0 at each source point; with a single signal row, c0 at the first mask point (column-major order) is used for every point (C4_pmlout).
+- With the PML outside the user grid, the medium maps are extended by replicating the edge values; p0 and masks are padded with zeros.
+- A sharp interface between two homogeneous layers gives a reflection coefficient biased by O((kΔx)²): R = −0.1718 instead of −0.1621 for water / PDMS-like at 15 points per wavelength (A4), the same as k-Wave. The density contrast does not limit stability up to ρ2/ρ1 = 100 over 5000 steps at CFL 0.3 (C4b).
 
 ## 2. k-space pseudospectral discretisation (staggered grid, staggered time)
 
@@ -69,7 +76,7 @@ Down to about −80 dB the PML sets R and both precisions agree. Below, float32 
 - **Time-varying pressure source** (settled, Phase 2, validation C3a–d, e_inf ≤ 4.6e-14 vs k-Wave double). Scaling of the signal s (N = 2): `additive` and `additive-no-correction` × 2Δt/(N c0 Δx), with Δx (the x spacing) used for both directions, also when Δx ≠ Δy; `dirichlet` × 1/(N c0²). The scaled value is a mass source added to each split density ρ_x, ρ_y (or written into both, for `dirichlet`). `additive`: the masked values are placed in a zero field, filtered by the k-space source correction cos(c_ref |k| Δt/2) and added everywhere; `additive-no-correction`: added at the masked points only. Plane-wave check (A1): a full-width line source radiates p = s on both sides (jump condition: mass source of surface rate Q = 2s/c0, [u] = Q/ρ0), monopole; measured amplitude error ≤ 3.4e-3.
 - **Velocity source** (settled, Phase 2, C3e–g): `ux` × 2 c0 Δt/Δx, `uy` × 2 c0 Δt/Δy for the additive modes, unscaled for `dirichlet`; applied to u_x, u_y on their staggered grids (x + Δx/2, y + Δy/2), right after the velocity update. A full-width line source radiates p = ±ρ0 c0 u0 forward/backward (force source, [p] = 2 ρ0 c0 u0): a **dipole** (A1). A strip source in free field (`additive`) has the far-field directivity of the pressure-release-baffle model |cos θ · sinc(ka sin θ)|, not that of the rigid-baffle piston |sinc(ka sin θ)| (A2: e_2 0.062 vs 0.096 at ka = 6.5). `dirichlet` behaves as a moving rigid strip without baffle (closer to the rigid-baffle model at mid angles, more radiation near grazing incidence). Consequence for a transducer modelled by a velocity source: the radiated power and the off-axis field differ from those of a baffled piston; W = ½ ρ c u0² A holds for the forward plane wave only.
 - **Order within a time step:** u update, velocity source, ρ update, pressure source, equation of state, then (first step only) p0, then recording. A source whose signal has L columns acts at the steps t_index = 1 … L (1-based).
-- **Dirichlet pressure source** (Phase 3, used for free surfaces with p = 0): the split densities ρ_ξ are overwritten at the masked points at each step; the velocity on the staggered grid is not constrained, so the effective position of the reflecting plane is defined to within Δξ/2 **[verify]** with a test (C4c).
+- **Dirichlet pressure source** (settled, Phase 3, used for free surfaces with p = 0): the split densities ρ_ξ are overwritten at the masked points at each step; the velocity on the staggered grid is not constrained. With Stokes absorption, p = c0²(ρ_x + ρ_y + τ ρ0 ∇·u) differs from the imposed value where `alpha_coeff` > 0 on the mask (same in k-Wave; kspace-mlx warns): a free surface needs `alpha_coeff` = 0 on its cells. An "air" half-space with p = 0 reflects with R = −1 to within 8e-4 at 0° and 30° (image method, C4c), and the effective reflecting plane lies 0.15–0.17 Δx before the first masked cell. `source.p0` and `source.p` cannot be used together (as in k-Wave).
 - **Source signals** (settled, C3d, C3g): one signal (1 row) for all masked points, or one row per point, in the column-major order of the mask.
 - **`u_non_staggered`** (settled, C3): u_x shifted back to the pressure grid by the 1D spectral shift exp(−i k_x Δx/2) along x only, u_y likewise along y. In the axisymmetric case the radial shift uses the WSWA symmetry **[verify]** (Phase 4).
 - **Sensors** (settled, Phase 2, C3: e_inf ≤ 4.6e-14 vs double): binary mask, points in MATLAB column-major order (`find(mask)`, test T9). Outputs: `p` (n_points, n_rec), `p_max`, `p_min`, `p_rms` (rms over the recorded steps), `p_max_all`, `p_min_all`, `p_final`, `ux`, `uy` (staggered), `ux_non_staggered`, `uy_non_staggered`, `ux_final`, `uy_final`, `Ix`, `Iy` = p · u_non_staggered moved by half a time step with a periodic Fourier interpolation along time (k-Wave `fourierShift`), `Ix_avg`, `Iy_avg` (time means). Fields `*_all`, `*_final` are on the user grid (PML excluded when `pml_inside=False`). `record_start_index` (1-based) keeps the steps record_start_index … Nt.
@@ -96,7 +103,13 @@ Viscous (Stokes) absorption, α = α0 ω², is the y = 2 case of the power law b
 
   p = c0² ( ρ + τ ρ0 ∇·u ),  τ = −2 α0 c0,  α0 in Np·(rad/s)⁻²·m⁻¹,
 
-with ∇·u = Σ_ξ ∂u_ξ/∂ξ the divergence already computed for the mass equation (read in `kspaceFirstOrder2D.m` and `kspaceFirstOrder_createAbsorptionVariables.m`, k-Wave 1.4.1). In 2D it is selected with `medium.alpha_mode = 'stokes'`; `kspaceFirstOrderAS` always uses it and forces `alpha_power = 2`. Unit conversion: α0 [dB/(MHz² cm)] → Np/((rad/s)² m). Validation: plane-wave attenuation vs analytical, and vs k-Wave (C5s). Heterogeneous `alpha_coeff` maps are allowed.
+with ∇·u = Σ_ξ ∂u_ξ/∂ξ the divergence already computed for the mass equation (read in `kspaceFirstOrder2D.m` and `kspaceFirstOrder_createAbsorptionVariables.m`, k-Wave 1.4.1). In 2D it is selected with `medium.alpha_mode = 'stokes'`; `kspaceFirstOrderAS` always uses it and forces `alpha_power = 2`. Unit conversion: α0 [dB/(MHz² cm)] → Np/((rad/s)² m): α0 = 100 α (10⁻⁶/2π)² / (20 log10 e). Heterogeneous `alpha_coeff` maps are allowed (C4_absorbing).
+
+**Discrete dispersion relation** (settled, Phase 3, H4). τ multiplies ∇·u evaluated at the half step, so the discrete scheme does not reproduce α0 ω² exactly. For a plane wave e^{i(kx − ωt)} the update gives
+
+  4 sin²(ωΔt/2) = (c0 k κ Δt)² · A,  A = 1 − τ (1 − e^{iωΔt}) / Δt,
+
+i.e. k = (2/(c0 Δt)) arcsin( sin(ωΔt/2) / √A ). Measured attenuation and phase speed match this relation to 2e-5 and 1e-6 (test H4, both backends). The relative deviation of the phase speed from the continuous model is about α c0 Δt/2 (2.3e-4 at 2 dB/(MHz² cm), 1 MHz, CFL 0.2); for the target case it is about 5e-4, i.e. 0.04 rad of phase over 15 mm of sample. k-Wave has the same scheme (C5s, e_inf ≤ 1.6e-13 vs double).
 
 ### 6.2 Power-law absorption (Phase 7)
 
