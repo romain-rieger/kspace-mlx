@@ -87,52 +87,23 @@ def kspace_first_order_2d(
     points in MATLAB column-major order.
     """
     be = get_backend(backend) if isinstance(backend, str) else backend
-    xp = be.xp
 
     if kgrid.dt is None or kgrid.Nt is None:
         raise ValueError("kgrid.dt and kgrid.Nt must be set (make_time or set_time)")
     dt, Nt = kgrid.dt, kgrid.Nt
 
-    med = prepare_medium(medium, (kgrid.Nx, kgrid.Ny))
+    med, p0, mask, record, source_masks = check_inputs(kgrid, medium, source, sensor)
     c_ref = med.c_ref
-    if med.alpha_coeff is not None and _get(source, "p_mode", None) == "dirichlet":
-        p_mask = _get(source, "p_mask", None)
-        alpha = np.broadcast_to(np.asarray(med.alpha_coeff, dtype=float), (kgrid.Nx, kgrid.Ny))
-        p_mask = None if p_mask is None else np.asarray(p_mask, dtype=bool)
-        if p_mask is not None and p_mask.shape == alpha.shape and np.any(alpha[p_mask] > 0):
-            warnings.warn(
-                "Dirichlet pressure source on cells with alpha_coeff > 0: the Stokes term c0^2 tau rho0 div u "
-                "is added to the imposed pressure there (as in k-Wave); set alpha_coeff = 0 on a free surface "
-                "(docs/formulation.md §4)", UserWarning, stacklevel=2)
-
-    user_shape = (kgrid.Nx, kgrid.Ny)
-    p0 = _get(source, "p0", None)
-    p0 = None if p0 is None else np.asarray(p0, dtype=float)
-    mask = np.asarray(_get(sensor, "mask")) != 0
-    record = _get(sensor, "record", ("p",))
-    record = (record,) if isinstance(record, str) else tuple(record)
-    if mask.shape != user_shape or (p0 is not None and p0.shape != user_shape):
-        raise ValueError(f"source.p0 and sensor.mask must have shape {user_shape}")
-    if p0 is not None and _get(source, "p", None) is not None:
-        raise ValueError("source.p0 and source.p can't be defined in the same simulation (as in k-Wave)")
-    source_masks = {}
-    for name in ("p_mask", "u_mask"):
-        m = _get(source, name, None)
-        if m is not None:
-            m = np.asarray(m) != 0
-            if m.shape != user_shape:
-                raise ValueError(f"source.{name} must have shape {user_shape}")
-            source_masks[name] = m
 
     pml_x_size, pml_y_size = _pair(pml_size, int)
     pml_x_alpha, pml_y_alpha = _pair(pml_alpha, float)
     for size, n, axis in ((pml_x_size, kgrid.Nx, "x"), (pml_y_size, kgrid.Ny, "y")):
         if size < 0:
             raise ValueError(f"pml_size must be >= 0 (got {size} along {axis})")
-        if pml_inside and 2 * size >= n:
+        if pml_inside and 2 * size > n:
             raise ValueError(
-                f"pml_size = {size} along {axis} leaves no interior point in a grid of {n} points "
-                "with pml_inside=True (2 * pml_size must be less than the grid size)"
+                f"pml_size = {size} along {axis} overlaps itself in a grid of {n} points "
+                "with pml_inside=True (2 * pml_size must not exceed the grid size, as in k-Wave)"
             )
 
     # Smoothing acts on the user grid, before any expansion (as in k-Wave).
@@ -155,16 +126,98 @@ def kspace_first_order_2d(
         )
     Nx, Ny = grid.Nx, grid.Ny
 
-    # Operators, built once in float64 on the host, then cast to the backend.
-    kap = make_kappa(grid, c_ref, dt)
-    ddx_pos = be.asarray(shift_derivative(grid.kx_vec, grid.dx, +1)[:, None] * kap)
-    ddx_neg = be.asarray(shift_derivative(grid.kx_vec, grid.dx, -1)[:, None] * kap)
-    ddy_pos = be.asarray(shift_derivative(grid.ky_vec, grid.dy, +1)[None, :] * kap)
-    ddy_neg = be.asarray(shift_derivative(grid.ky_vec, grid.dy, -1)[None, :] * kap)
-    pml_x = be.asarray(pml_profile(Nx, grid.dx, dt, c_ref, pml_x_size, pml_x_alpha, False)[:, None])
-    pml_x_sg = be.asarray(pml_profile(Nx, grid.dx, dt, c_ref, pml_x_size, pml_x_alpha, True)[:, None])
-    pml_y = be.asarray(pml_profile(Ny, grid.dy, dt, c_ref, pml_y_size, pml_y_alpha, False)[None, :])
-    pml_y_sg = be.asarray(pml_profile(Ny, grid.dy, dt, c_ref, pml_y_size, pml_y_alpha, True)[None, :])
+    ops = CartesianOperators(be, grid, c_ref, dt)
+    pml = (
+        be.asarray(pml_profile(Nx, grid.dx, dt, c_ref, pml_x_size, pml_x_alpha, False)[:, None]),
+        be.asarray(pml_profile(Nx, grid.dx, dt, c_ref, pml_x_size, pml_x_alpha, True)[:, None]),
+        be.asarray(pml_profile(Ny, grid.dy, dt, c_ref, pml_y_size, pml_y_alpha, False)[None, :]),
+        be.asarray(pml_profile(Ny, grid.dy, dt, c_ref, pml_y_size, pml_y_alpha, True)[None, :]),
+    )
+    return time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, record, final_region, sensor)
+
+
+
+def check_inputs(kgrid, medium, source, sensor):
+    """Check the user inputs on the user grid; return ``(medium, p0, mask, record, source_masks)``."""
+    med = prepare_medium(medium, (kgrid.Nx, kgrid.Ny))
+    if med.alpha_coeff is not None and _get(source, "p_mode", None) == "dirichlet":
+        p_mask = _get(source, "p_mask", None)
+        alpha = np.broadcast_to(np.asarray(med.alpha_coeff, dtype=float), (kgrid.Nx, kgrid.Ny))
+        p_mask = None if p_mask is None else np.asarray(p_mask, dtype=bool)
+        if p_mask is not None and p_mask.shape == alpha.shape and np.any(alpha[p_mask] > 0):
+            warnings.warn(
+                "Dirichlet pressure source on cells with alpha_coeff > 0: the Stokes term c0^2 tau rho0 div u "
+                "is added to the imposed pressure there (as in k-Wave); set alpha_coeff = 0 on a free surface "
+                "(docs/formulation.md §4)", UserWarning, stacklevel=3)
+
+    user_shape = (kgrid.Nx, kgrid.Ny)
+    p0 = _get(source, "p0", None)
+    p0 = None if p0 is None else np.asarray(p0, dtype=float)
+    mask = np.asarray(_get(sensor, "mask")) != 0
+    record = _get(sensor, "record", ("p",))
+    record = (record,) if isinstance(record, str) else tuple(record)
+    if mask.shape != user_shape or (p0 is not None and p0.shape != user_shape):
+        raise ValueError(f"source.p0 and sensor.mask must have shape {user_shape}")
+    if p0 is not None and _get(source, "p", None) is not None:
+        raise ValueError("source.p0 and source.p can't be defined in the same simulation (as in k-Wave)")
+    source_masks = {}
+    for name in ("p_mask", "u_mask"):
+        m = _get(source, name, None)
+        if m is not None:
+            m = np.asarray(m) != 0
+            if m.shape != user_shape:
+                raise ValueError(f"source.{name} must have shape {user_shape}")
+            source_masks[name] = m
+
+    return med, p0, mask, record, source_masks
+
+class CartesianOperators:
+    """Spectral operators of the 2D Cartesian scheme (periodic FFTs), with kappa applied.
+
+    ``grad_p(p)`` returns dp/dx at x + dx/2 and dp/dy at y + dy/2; ``div_u(u_x, u_y)``
+    returns du_x/dx and du_y/dy back on the regular grid; ``correct(mat, field)``
+    applies the k-space source correction to an additive source term (docs/formulation.md §2, §4).
+    """
+
+    def __init__(self, be, grid, c_ref, dt):
+        self.be, self.xp = be, be.xp
+        kap = make_kappa(grid, c_ref, dt)
+        self.ddx_pos = be.asarray(shift_derivative(grid.kx_vec, grid.dx, +1)[:, None] * kap)
+        self.ddx_neg = be.asarray(shift_derivative(grid.kx_vec, grid.dx, -1)[:, None] * kap)
+        self.ddy_pos = be.asarray(shift_derivative(grid.ky_vec, grid.dy, +1)[None, :] * kap)
+        self.ddy_neg = be.asarray(shift_derivative(grid.ky_vec, grid.dy, -1)[None, :] * kap)
+        self._grid, self._c_ref, self._dt = grid, c_ref, dt
+        self._src_kappa = None
+
+    def _deriv(self, op, f_k):
+        return self.xp.real(self.be.ifftn(op * f_k, (0, 1)))
+
+    def grad_p(self, p):
+        p_k = self.be.fftn(p, (0, 1))
+        return self._deriv(self.ddx_pos, p_k), self._deriv(self.ddy_pos, p_k)
+
+    def div_u(self, u_x, u_y):
+        be = self.be
+        return self._deriv(self.ddx_neg, be.fftn(u_x, (0, 1))), self._deriv(self.ddy_neg, be.fftn(u_y, (0, 1)))
+
+    def prepare_correction(self):
+        self._src_kappa = self.be.asarray(source_kappa(self._grid, self._c_ref, self._dt))
+
+    def correct(self, mat, field):
+        be = self.be
+        return self.xp.real(be.ifftn(self._src_kappa * be.fftn(mat, (0, 1)), (0, 1)))
+
+
+def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, record, final_region, sensor):
+    """Time stepping shared by the Cartesian and axisymmetric solvers (docs/formulation.md §2-§4).
+
+    ``ops`` provides the spectral operators (:class:`CartesianOperators` or the
+    axisymmetric ones), ``pml`` the factors ``(pml_x, pml_x_sg, pml_y, pml_y_sg)``
+    already on the device; ``med`` is the medium on the computational grid.
+    """
+    xp = be.xp
+    Nx, Ny = grid.Nx, grid.Ny
+    pml_x, pml_x_sg, pml_y, pml_y_sg = pml
 
     # Medium on the computational grid: scalars stay Python floats, maps go to
     # the device; rho0 on the staggered grids by linear interpolation.
@@ -172,7 +225,7 @@ def kspace_first_order_2d(
         return float(v) if np.ndim(v) == 0 else be.asarray(v)
 
     c0_host = med.c0
-    c0, rho0 = dev(med.c0), dev(med.rho0)
+    rho0 = dev(med.rho0)
     rho0_sgx, rho0_sgy = dev(staggered_density(med.rho0, 0)), dev(staggered_density(med.rho0, 1))
     c0_sq = dev(np.asarray(med.c0) ** 2)
     # Stokes absorption (docs/formulation.md §6.1): p = c0^2 (rho + tau rho0 div u)
@@ -184,18 +237,12 @@ def kspace_first_order_2d(
     src_in.update(source_masks)
     sources = prepare_source(src_in, grid, c0_host, dt)
     if p0 is None and sources.p is None and sources.ux is None and sources.uy is None:
-        warnings.warn("no source defined (p0, p, ux, uy): the field stays zero", UserWarning, stacklevel=2)
-    src_kappa = None
+        warnings.warn("no source defined (p0, p, ux, uy): the field stays zero", UserWarning, stacklevel=3)
     if any(s is not None and s.mode == "additive" for s in (sources.p, sources.ux, sources.uy)):
-        src_kappa = be.asarray(source_kappa(grid, c_ref, dt))
+        ops.prepare_correction()
     terms = {k: _DeviceTerm(be, getattr(sources, k)) for k in ("p", "ux", "uy") if getattr(sources, k) is not None}
 
-    axes = (0, 1)
-
-    def deriv(op, f_k):
-        return xp.real(be.ifftn(op * f_k, axes))
-
-    def apply(term, field, n):
+    def apply(term, field, n, name):
         """Inject source ``term`` into ``field`` at 0-based step ``n`` (if active)."""
         if n >= term.length:
             return field
@@ -210,8 +257,7 @@ def kspace_first_order_2d(
             return flat.reshape(field.shape)
         mat = xp.zeros(field.shape, dtype=be.real_dtype).reshape(-1)
         mat[term.flat_index] = values
-        mat = xp.real(be.ifftn(src_kappa * be.fftn(mat.reshape(field.shape), axes), axes))
-        return field + mat
+        return field + ops.correct(mat.reshape(field.shape), name)
 
     recorder = SensorRecorder(
         be, mask, Nt, record=record, final_region=final_region, grid=grid,
@@ -225,20 +271,19 @@ def kspace_first_order_2d(
     p0_dev = None if p0 is None else be.asarray(p0)  # on the device before the loop
 
     for n in range(Nt):
-        p_k = be.fftn(p, axes)
-        u_x = pml_x_sg * (pml_x_sg * u_x - (dt / rho0_sgx) * deriv(ddx_pos, p_k))
-        u_y = pml_y_sg * (pml_y_sg * u_y - (dt / rho0_sgy) * deriv(ddy_pos, p_k))
+        dp_dx, dp_dy = ops.grad_p(p)
+        u_x = pml_x_sg * (pml_x_sg * u_x - (dt / rho0_sgx) * dp_dx)
+        u_y = pml_y_sg * (pml_y_sg * u_y - (dt / rho0_sgy) * dp_dy)
         if "ux" in terms:
-            u_x = apply(terms["ux"], u_x, n)
+            u_x = apply(terms["ux"], u_x, n, "ux")
         if "uy" in terms:
-            u_y = apply(terms["uy"], u_y, n)
-        dux_dx = deriv(ddx_neg, be.fftn(u_x, axes))
-        duy_dy = deriv(ddy_neg, be.fftn(u_y, axes))
+            u_y = apply(terms["uy"], u_y, n, "uy")
+        dux_dx, duy_dy = ops.div_u(u_x, u_y)
         rho_x = pml_x * (pml_x * rho_x - (dt * rho0) * dux_dx)
         rho_y = pml_y * (pml_y * rho_y - (dt * rho0) * duy_dy)
         if "p" in terms:
-            rho_x = apply(terms["p"], rho_x, n)
-            rho_y = apply(terms["p"], rho_y, n)
+            rho_x = apply(terms["p"], rho_x, n, "p")
+            rho_y = apply(terms["p"], rho_y, n, "p")
         if tau_rho0 is None:
             p = c0_sq * (rho_x + rho_y)
         else:
@@ -247,13 +292,14 @@ def kspace_first_order_2d(
             p = p0_dev
             rho_x = p / (2 * c0_sq)
             rho_y = p / (2 * c0_sq)
-            p_k = be.fftn(p, axes)
-            u_x = (dt / (2 * rho0_sgx)) * deriv(ddx_pos, p_k)
-            u_y = (dt / (2 * rho0_sgy)) * deriv(ddy_pos, p_k)
+            dp_dx, dp_dy = ops.grad_p(p)
+            u_x = (dt / (2 * rho0_sgx)) * dp_dx
+            u_y = (dt / (2 * rho0_sgy)) * dp_dy
         recorder.record(n, p, u_x, u_y)
         be.eval(p, rho_x, rho_y, u_x, u_y, *recorder.buffers())
 
     return recorder.result()
+
 
 
 class _DeviceTerm:

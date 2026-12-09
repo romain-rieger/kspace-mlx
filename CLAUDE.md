@@ -48,6 +48,8 @@ Stop and report to Romain, instead of working around the problem, when:
 
 **Never** relax a tolerance, regenerate or edit a reference file, mark a test `skip`/`xfail`, or modify a test written earlier in order to make it pass.
 
+Exception (Romain, 2026-12-09, after Phase 4): a reference **not yet committed** may be regenerated so that its recorded outputs stay above the float32 floor (an output decayed to about 1e-5 of the field maximum is not a meaningful validation quantity). Record the regeneration and its reason in §3 of `docs/progress/phase-<n>.md`. Committed references are never regenerated without asking.
+
 Tolerances: validation tests use those of the "Validation protocol" section. A tolerance that this file does not define yet may be set in the phase plan, but it must be flagged "to be confirmed by Romain" in the bilan.
 
 ### TDD cycle (every task)

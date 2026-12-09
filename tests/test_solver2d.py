@@ -89,12 +89,19 @@ def test_sound_speed_ref_unknown_keyword():
         kspace_first_order_2d(kgrid, medium, source, sensor, pml_size=10)
 
 
-@pytest.mark.parametrize("pml_size", [24, 25, (10, 30), -1])
+@pytest.mark.parametrize("pml_size", [25, (10, 30), -1])
 def test_pml_too_thick_or_negative_is_rejected(pml_size):
-    """/ship finding 4: with the PML inside, 2 * pml_size must not exceed the grid size."""
+    """/ship finding 4 (Phase 2): with the PML inside, 2 * pml_size must not exceed the grid size.
+    Limit aligned on kspaceFirstOrder_inputChecking.m (2 * pml > N rejected) after the Phase 4
+    review (Romain, 2026-12-09): 2 * pml = N is accepted, as in k-Wave."""
     kgrid, medium, source, sensor = _small_case()
     with pytest.raises(ValueError, match="pml_size"):
         kspace_first_order_2d(kgrid, medium, source, sensor, pml_size=pml_size)
+
+
+def test_pml_filling_the_grid_is_accepted_as_in_kwave():
+    kgrid, medium, source, sensor = _small_case()
+    kspace_first_order_2d(kgrid, medium, source, sensor, pml_size=24)
 
 
 def test_no_host_to_device_copy_inside_the_time_loop(monkeypatch, backend_name):

@@ -10,6 +10,7 @@ import numpy as np
 from kspace_mlx.grid import KGrid
 from kspace_mlx.io_kwave import read_h5
 from kspace_mlx.solver2d import kspace_first_order_2d
+from kspace_mlx.solver_as import kspace_first_order_as
 
 REFERENCE_DIR = Path(__file__).parent / "reference"
 SOURCE_FIELDS = ("p0", "p_mask", "p", "p_mode", "u_mask", "ux", "uy", "u_mode")
@@ -27,7 +28,8 @@ def run_from_inputs(inputs, backend):
     sensor = {"mask": inputs["mask"], "record": tuple(inputs["record"].split(","))}
     if "record_start_index" in inputs:
         sensor["record_start_index"] = int(inputs["record_start_index"])
-    return kspace_first_order_2d(
+    solver = kspace_first_order_as if bool(inputs.get("axisymmetric", 0)) else kspace_first_order_2d
+    return solver(
         kgrid,
         {k: inputs[k] for k in MEDIUM_FIELDS if k in inputs},
         source,

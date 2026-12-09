@@ -20,11 +20,13 @@ inside a layer of ``pml_size`` points at each end, and 0 elsewhere.
 import numpy as np
 
 
-def pml_profile(N, d, dt, c_ref, pml_size, pml_alpha, staggered):
+def pml_profile(N, d, dt, c_ref, pml_size, pml_alpha, staggered, outer_only=False):
     """Multiplicative PML factor ``exp(-alpha dt / 2)`` along one axis (1D, length ``N``).
 
     ``pml_alpha`` is in nepers per grid point per unit of ``c_ref / d`` (k-Wave's
     ``PMLAlpha``, default 2); ``pml_size`` in grid points (k-Wave's ``PMLSize``).
+    ``outer_only=True``: no layer at the low end (radial axis of the axisymmetric
+    solver, k-Wave ``getPML(…, axisymmetric = true)``).
     """
     S = int(pml_size)
     shift = 0.5 if staggered else 0.0
@@ -33,6 +35,7 @@ def pml_profile(N, d, dt, c_ref, pml_size, pml_alpha, staggered):
     alpha_max = pml_alpha * c_ref / d
     profile = np.ones(N)
     if S > 0:
-        profile[:S] = np.exp(-alpha_max * (depth_left / S) ** 4 * dt / 2)
+        if not outer_only:
+            profile[:S] = np.exp(-alpha_max * (depth_left / S) ** 4 * dt / 2)
         profile[N - S :] = np.exp(-alpha_max * (depth_right / S) ** 4 * dt / 2)
     return profile
