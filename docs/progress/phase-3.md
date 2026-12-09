@@ -1,6 +1,6 @@
 # Phase 3 — Heterogeneous media and Stokes absorption (2D)
 
-Status: plan written
+Status: phase complete, bilan written; `/ship` review pending
 Branch: `phase-3-heterogeneous-stokes`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -60,9 +60,10 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrder2D.m`, `private/kspaceFirstOrder_inputChe
 | 2026-12-08 | H4 test_stokes_plane_wave_matches_dispersion_relation, test_continuous_model_deviation | alpha ≈ 0 (absorption not applied); then c off by 2.3e-4 vs the continuous model → stop, option 1 | vs discrete relation: alpha rel. err ≤ 2e-5, c ≤ 1e-6 (numpy, mlx) | 9f8845c |
 | 2026-12-08 | V4 + V5s + H3 test_matches_kwave (C4_normal/oblique/absorbing/pmlout, C5s) | red step = generation of the references (first run with 'Smooth', true also smoothed c and rho: fixed to [true false false] before any comparison) | numpy e_inf ≤ 2.1e-13; mlx ≤ 9.2e-5 | bf284f0 |
 | 2026-12-09 | A4 test_reflection_transmission_at_normal_incidence, test_reflection_bias_decreases_as_k_dx_squared | no red: analytical check of existing code (first peak picking gave the wrong sign of T: sign now from the correlation with the incident pulse) | R −0.1718 vs −0.1621 (bias 9.7e-3 < 1e-2), T 0.8414 vs 0.8379; bias ratio 1 / 0.5 MHz = 4.07 | 27d7dfb |
-| 2026-12-09 | V4b, V4c test_matches_kwave (C4b_rho2/10/100, C4c_normal/oblique) | red step = references; mlx p_final of C4b at the float32 floor → stop, option 1 (p_final removed) | numpy e_inf ≤ 2.2e-10; mlx ≤ 1.4e-5; stability ratio ≤ 3.1e-5 | c62867b |
+| 2026-12-09 | V4b, V4c test_matches_kwave (C4b_rho2/10/100, C4c_normal/oblique) | red step = references; mlx p_final of C4b at the float32 floor → stop, option 1 (p_final removed) | numpy e_inf ≤ 2.2e-14 (2.2e-10 was the p_final value before its removal); mlx ≤ 1.4e-5; stability ratio ≤ 3.1e-5 | c62867b |
 | 2026-12-09 | test_p0_and_time_varying_pressure_source_are_exclusive | DID NOT RAISE; then the Phase 2 test using p0 + p failed → stop, option 1 | 293 fast + 62 validation pass | eaa3510 |
 | 2026-12-09 | V4c test_free_surface_reflects_with_minus_one (0, 30 deg) | no red: analytical check of existing code | \|R+1\| 8.1e-4 / 3.4e-4; plane at x_air − 0.15 / − 0.17 Δx | 8f9691b |
+| 2026-12-09 | example two_layer_2d.py; formulation §1, §4, §6.1; solver docstring | — | insertion loss 3.23 dB (theory 3.23 dB); 293 fast + 64 validation pass | 9c31f04 |
 
 ## 3. Decisions taken during the phase
 - **H4 reference: dispersion relation of the discrete scheme (Romain, 2026-12-08, option 1).** Against the continuous Stokes model, the measured phase speed differed by 2.3e-4 (tolerance 1e-4): the error is α(ω) c0 Δt / 2 exactly (1.15e-4 at CFL 0.1, 6.8e-8 without absorption), from the half-step lag of ∇·u in the equation of state; k-Wave uses the same update. H4 now compares with 4 sin²(ωΔt/2) = (c0 k κ Δt)² [1 − τ (1 − e^{iωΔt})/Δt], tolerances unchanged. The deviation from the continuous model is documented (formulation §6.1) and bounded by `test_continuous_model_deviation`. Target case estimate: α = 4 dB/cm at 1 MHz, c = 1050 m/s, Δt ≈ 2e-8 s → 4.8e-4 on c, about 0.04 rad over 15 mm.
@@ -74,4 +75,57 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrder2D.m`, `private/kspaceFirstOrder_inputChe
 - Reference files are named after the physical case (`C4_normal`, `C4_oblique`, `C4_absorbing`, `C4_pmlout`, `C4b_rho*`, `C4c_*`, `C5s`) instead of the labels C4a–d of the plan.
 
 ## 4. Phase report (bilan)
-(written at the end of the phase)
+
+### What was built
+- `kspace_mlx/medium.py`: `Medium`, `prepare_medium` (input checks as k-Wave), `db2neper`, `sound_speed_ref`, `staggered_density`, `extend` (edge replication under an external PML), Stokes τ.
+- `kspace_mlx/solver2d.py`: heterogeneous c0, ρ0 (staggered ρ0 in the momentum equation), `alpha_coeff` maps with `alpha_mode='stokes'`; sources scaled with c0 at each source point; `source.p0` and `source.p` exclusive (as k-Wave).
+- MATLAB: `kmx_run_case.m` (saves inputs, runs DataCast 'off' and 'single'), `kmx_tone_burst.m`, `ref_medium.m`, `ref_C4.m`, `ref_C4b.m`, `ref_C4c.m`, `ref_C5s.m`; `kmx_h5write.m` compresses arrays > 1e5 elements.
+- Example `examples/two_layer_2d.py`: water / PDMS-like layer with Stokes absorption (insertion loss 3.23 dB, plane-wave theory 3.23 dB; mlx 2.8 s, numpy 4.1 s for 4777 steps on 1024 × 16).
+- `docs/formulation.md` §1 (heterogeneous media), §4 (Dirichlet free surface), §6.1 (discrete Stokes dispersion relation).
+
+### Tests
+
+| Test | Type | Backend | Metric | Value | Tolerance | Status |
+|---|---|---|---|---|---|---|
+| M1–M5 (8 tests) | unit | numpy | e_rel vs k-Wave `interpn`, `expandMatrix`, `db2neper` | ≤ 1e-15 (expansion exact) | 1e-15 / 0 | pass |
+| H1 uniform maps = homogeneous | unit | numpy / mlx | rel. diff | < 1e-13 / < 1e-6 | 1e-14 (plan) / 1e-6 | pass |
+| H2 source scaling with local c0 | unit | numpy | e_rel | 1e-15 | 1e-15 | pass |
+| H4 Stokes plane wave vs discrete dispersion relation | analytical | numpy, mlx | rel. error on α, c | 2e-5, 1e-6 | 1e-2, 1e-4 (to be confirmed) | pass |
+| C4_normal (p0 near the interface, H3) | validation | numpy / mlx | e_inf | 2.1e-13 / 9.2e-5 | 1e-6 / 1e-3 | pass |
+| C4_oblique (steered line, 30°) | validation | numpy / mlx | e_inf | 6.2e-15 / 3.2e-6 | 1e-6 / 1e-3 | pass |
+| C4_absorbing (Stokes `alpha_coeff` map, ux source) | validation | numpy / mlx | e_inf | 3.4e-14 / 1.9e-5 | 1e-6 / 1e-3 | pass |
+| C4_pmlout (external PML, one signal across the interface) | validation | numpy / mlx | e_inf | 8.9e-15 / 3.8e-6 | 1e-6 / 1e-3 | pass |
+| A4 R, T at normal incidence | analytical | numpy | \|R − R_th\|, \|T − T_th\| | 9.7e-3, 3.5e-3 | 1e-2 (to be confirmed) | pass |
+| A4 bias ∝ (kΔx)² | analytical | numpy | bias ratio 1 / 0.5 MHz | 4.07 | 3–5.5 | pass |
+| C4b ρ ratio 2 / 10 / 100, 5000 steps | validation | numpy / mlx | e_inf (p) | ≤ 2.2e-14 / ≤ 1.4e-5 | 1e-6 / 1e-3 | pass |
+| C4b stability | validation | numpy, mlx | max\|p\| last 1000 steps / before | ≤ 3.1e-5 | no growth | pass |
+| C4c_normal, C4c_oblique (Dirichlet air) | validation | numpy / mlx | e_inf | ≤ 1.6e-14 / ≤ 9.2e-6 | 1e-6 / 1e-3 | pass |
+| C4c image method, 0° and 30° | analytical | numpy | \|R + 1\| | 8.1e-4, 3.4e-4 | 1e-2 (to be confirmed) | pass |
+| C4c reflecting plane | analytical | numpy | offset from the first air cell | −0.15 Δx, −0.17 Δx | within one cell (reported) | pass |
+| C5s (homogeneous Stokes) | validation | numpy / mlx | e_inf | 1.6e-13 / 7.0e-5 | 1e-6 / 1e-3 | pass |
+| `source.p0` + `source.p` rejected | unit | numpy | ValueError | raised | — | pass |
+
+Totals: 293 fast tests, 64 validation tests, all passing. C1–C3 (Phases 1–2) unchanged.
+
+### Review of the validation tolerances (CLAUDE.md, end of Phase 3)
+Phase 3 maxima: numpy vs k-Wave double 2.1e-13 (C4_normal, p_final), mlx vs k-Wave single 9.2e-5 (C4_normal, p_final). The heterogeneous and absorbing cases do not degrade the match: the margins are 5000× (numpy) and 11× (mlx). Proposal: keep 1e-6 / 1e-3. Limit found (C4b): e_inf normalised by the maximum of the output itself is meaningless when that output has decayed to about 1e-5 of the field (float32 floor); such outputs are not recorded in validation cases (decision below).
+
+### Deviations from the plan and decisions
+See §3. In short: H4 against the discrete dispersion relation (Romain, option 1); C4b without p_final (Romain, option 1); `source.p0` and `source.p` exclusive, with the inputs of a Phase 2 test split in two runs (Romain, option 1); C4c analytical check by the image method; references named after the physical case; `Smooth` restricted to p0 in the references.
+
+### Findings relevant to the target case
+- Sharp water / PDMS interface: R is overestimated by O((kΔx)²), +6 % on R (+12 % on reflected energy) at 15 points per wavelength in water (10 in PDMS). k-Wave has the same bias. At Δx = 0.05 mm the bias would be about 4× smaller.
+- Stokes absorption: phase-speed deviation α c0 Δt/2 from the continuous model, about 5e-4 in the target case (0.04 rad over 15 mm).
+- Free surface (Dirichlet p = 0): R = −1 to within 8e-4; reflecting plane 0.15–0.17 Δx before the first air cell (0.015 mm at Δx = 0.1 mm).
+- Density contrast: stable up to ρ2/ρ1 = 100 over 5000 steps at CFL 0.3.
+
+### Open questions for Romain
+1. Tolerances "to be confirmed": A4 1e-2 (bias 9.7e-3 at 15 PPW: the margin is small, the bias is physical and shared with k-Wave), H4 1e-2 on α and 1e-4 on c, C4c 1e-2 on \|R + 1\|.
+2. Validation tolerances 1e-6 / 1e-3 kept after the Phase 3 review?
+3. Hydrophone maps (z planes, radial extent, step): still needed before Phase 6.
+
+### Proposed outline of Phase 4 (axisymmetric solver)
+1. WSWA-FFT radial operators (mirrored grid), with unit tests on even / odd functions and the u_r/r term (formulation §5, Treeby et al. JASA 2020).
+2. `solver_as.py` with all Phase 2–3 features (sources, sensors, heterogeneous media, Stokes, Dirichlet), PML outside.
+3. AS1 vs `kspaceFirstOrderAS` (double / single); AS2 on-axis field of a baffled piston vs the exact Rayleigh solution; energy conservation; AS3 generic piston + PDMS cylinder (Ø 30 mm × 15 mm at 157 mm) + free surface.
+
