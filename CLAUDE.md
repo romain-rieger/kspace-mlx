@@ -165,7 +165,7 @@ For each case `<case>`:
 3. Metrics, per sensor point and globally:
    - `e_inf = max|p − p_ref| / max|p_ref|`
    - `e_2 = ||p − p_ref||_2 / ||p_ref||_2`
-4. Tolerances (confirmed by Romain after Phase 1, 2026-12-08; to be reviewed at the end of Phase 3, once the real deviations of heterogeneous and absorbing cases are known):
+4. Tolerances (confirmed by Romain after Phase 1, 2026-12-08; reviewed and kept after Phase 3, 2026-12-09: Phase 3 maxima 2.1e-13 numpy, 9.2e-5 mlx):
    - numpy backend vs k-Wave double: `e_inf < 1e-6`
    - mlx backend vs k-Wave single: `e_inf < 1e-3`
    - multi-step analytical tests (e.g. k-space exactness over many time steps): `1e-10` (float64), `1e-3` (float32)

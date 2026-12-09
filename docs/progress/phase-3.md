@@ -72,6 +72,7 @@ Read in k-Wave 1.4.1 (`kspaceFirstOrder2D.m`, `private/kspaceFirstOrder_inputChe
 - **C4b without p_final (Romain, 2026-12-09, option 1):** after 5000 steps p_final is 5e-6–8e-6 of p0 (absorbed by the PML); e_inf normalised by max|p_final| then measures float32 rounding (k-Wave single vs double: 9.3e-3–5.8e-2). C4b records p at the sensors only; stability is checked on p over 5000 steps.
 - **p0 and source.p exclusive, as in k-Wave** (found while writing `ref_C4c.m`: k-Wave raises "source.p0 and source.p can't be defined in the same simulation"). kspace-mlx now raises the same error. The inputs of `test_no_host_to_device_copy_inside_the_time_loop` (Phase 2) used both; with Romain's agreement (2026-12-09, option 1) they were split into two runs (p0 + ux, p + ux), purpose unchanged.
 - **C4c analytical check by the image method** (instead of a periodic plane wave, which gave inconsistent arrival times at 30° because of the wrap of the steered burst): reflected field p_fs − p_ff at P vs −p_ff at the mirror point P'. Velocity source + Dirichlet air, as in the target case. Effective reflecting plane at 0.15–0.17 Δx before the first air cell.
+- **Tolerances confirmed by Romain (2026-12-09):** A4 1e-2, H4 1e-2 on α and 1e-4 on c, C4c 1e-2 on |R + 1|; validation tolerances 1e-6 (numpy vs double) / 1e-3 (mlx vs single) kept after the Phase 3 review.
 - Reference files are named after the physical case (`C4_normal`, `C4_oblique`, `C4_absorbing`, `C4_pmlout`, `C4b_rho*`, `C4c_*`, `C5s`) instead of the labels C4a–d of the plan.
 
 ## 4. Phase report (bilan)
@@ -119,7 +120,7 @@ See §3. In short: H4 against the discrete dispersion relation (Romain, option 1
 - Free surface (Dirichlet p = 0): R = −1 to within 8e-4; reflecting plane 0.15–0.17 Δx before the first air cell (0.015 mm at Δx = 0.1 mm).
 - Density contrast: stable up to ρ2/ρ1 = 100 over 5000 steps at CFL 0.3.
 
-### Open questions for Romain
+### Open questions for Romain (answered 2026-12-09: 1 yes, 2 yes, 3 reminder at every phase until given)
 1. Tolerances "to be confirmed": A4 1e-2 (bias 9.7e-3 at 15 PPW: the margin is small, the bias is physical and shared with k-Wave), H4 1e-2 on α and 1e-4 on c, C4c 1e-2 on \|R + 1\|.
 2. Validation tolerances 1e-6 / 1e-3 kept after the Phase 3 review?
 3. Hydrophone maps (z planes, radial extent, step): still needed before Phase 6.
