@@ -1,0 +1,68 @@
+# Phase 6a — Production case without experimental data
+
+Status: plan written
+Branch: `phase-6-production-case`
+
+Phase 6 is split in two (Romain, 2026-12-09): **6a** (this file) needs no measured data; **6b** (source fitted on measured fields, comparison with the hydrophone maps and the balance, uncertainty budget) is planned when the experimental information is available (`docs/private/`, not tracked).
+
+## 1. Plan (written before any code; Romain is not asked to approve it)
+
+### Skills used
+- `matlab -batch` in a background shell: k-Wave reference runs (`matlab/ref_P*.m`) and timings.
+- MATLAB MCP server: short checks (equivalence of the Python case builder with Romain's MATLAB construction).
+- End of phase: `/ship` (review only), typed by Romain.
+
+### Scope
+- In scope:
+  - a case builder for Romain's configuration (planar piston, water, Sylgard 184 sample, free surface), in `examples/sylgard_absorber/`, reproducing the k-Wave inputs of his scripts (grid sizes, medium maps for the four geometries `plan`, `entree_pyr`, `sortie_cone`, `sortie_nerv`, piston source, Dirichlet p = 0 in the air, control sensors), with the water temperature, the operating voltage, the acoustic power and the geometry as parameters;
+  - validation of kspace-mlx against k-Wave on this case, at dx = 0.3 mm and at the production step dx = 0.1 mm;
+  - convergence dx = 0.1 / 0.05 mm on output quantities (reported, no pass criterion);
+  - radial transforms by DCT/DST of length Ny instead of FFTs of the 4 Ny mirrored field, if a prototype shows a gain ≥ 1.3 at the target size (go / no-go recorded in §3);
+  - a cheaper k-space correction for sources with one signal per point.
+- Out of scope: anything that needs the measurements (6b); post-processing of reflection / transmission / absorption ratios (Romain's MATLAB scripts keep doing it); elastic Sylgard; burst of 200 cycles at dx = 0.05 mm (memory to be checked first).
+
+### Tasks (in order)
+1. Case builder (`examples/sylgard_absorber/case.py`): parameters (dataclass) with two presets: `romain_2026_12` (values of his `parametres_simu.m`: 18.5 °C, 150 mVpp, k V² fit) and `production` (22.25 °C, 165 mVpp, power interpolated linearly in the balance table, Romain's decisions of 2026-12-09); `build_case(params, geometry, n_cycles, alpha_1MHz, with_sample, dx)` returns kgrid, medium, source, sensor and the coordinates of the sensor groups.
+2. One-off check (local, not a committed test: it needs Romain's private scripts): the builder with the `romain_2026_12` preset gives the same k-Wave inputs as his `lancer_cas.m` (medium maps, masks, source signal, Nt, dt), at dx = 0.3 mm, for the four geometries. Result recorded in §3.
+3. k-Wave references: `matlab/ref_P6.m` reads the inputs exported by the builder (no retyped parameter), runs `kspaceFirstOrderAS` (`'off'` and `'single'`) and saves the reduced outputs in `tests/reference/P6_*.h5` (< 5 MB each: a subset of the sensors, every output kept).
+4. Validation tests (V-P1, V-P2, V-P3).
+5. Production step: V-P4 (dx = 0.1 mm, mlx vs k-Wave single; k-Wave C++ timing alongside).
+6. Convergence dx = 0.1 / 0.05 mm (C-P1).
+7. DCT/DST prototype and benchmark (D1); if go: implementation (D2, D3), validation suite rerun.
+8. Low-rank source correction (L1, L2).
+9. `/ship` (review), bilan.
+
+### Tests
+
+| ID | Test | Type | Reference | Metric | Tolerance | Backends |
+|---|---|---|---|---|---|---|
+| S1 | Water properties: Bilaniuk & Wong (c) and Kell (ρ) at 18.5 °C and 22.25 °C | unit | polynomials of the cited papers, values of Romain's script at 18.5 °C (1477.7 m/s, 998.5 kg/m³) | abs. diff. | 1e-9 relative | numpy |
+| S2 | Operating point: power at 165 mVpp by linear interpolation of the balance table = 3.5797 W; u0 = √(2W/(ρcA)) | unit | balance table of `parametres_simu.m` (linear interpolation), formula of `parametres_simu.m` | abs. diff. | 1e-9 relative | numpy |
+| S3 | Grid: sizes with the FFT rule of `taille_fft.m` (largest prime factor of N + PML ≤ 7); face, surface and back face at the expected indices; four geometries: Sylgard cells inside the analytical profile | unit | analytical (profiles of `geometrie_plot.m`) | exact | exact | numpy |
+| S4 | Builder vs Romain's `lancer_cas.m` inputs (task 2) | check (local) | his MATLAB construction | max abs. diff. | 0 (maps, masks), 1e-12 (signal) | – |
+| V-P1 | Water only (reference case REF20), dx = 0.3 mm, full duration | validation | k-Wave `kspaceFirstOrderAS` double / single | e_inf per output | 1e-6 / 1e-3 | numpy, mlx |
+| V-P2 | Flat sample (`P20_a2_plan`), dx = 0.3 mm | validation | idem | idem | 1e-6 / 1e-3 | numpy, mlx |
+| V-P3 | Textured sample with oblique staircase interfaces (`P20_a2_sortie_cone`), dx = 0.3 mm | validation | idem | idem | 1e-6 / 1e-3 | numpy, mlx |
+| V-P4 | Flat sample at the production step dx = 0.1 mm | validation | k-Wave single only (double: ~30 min of MATLAB, numpy ~75 min) | e_inf per output | 1e-3 | mlx |
+| C-P1 | Convergence dx = 0.1 vs 0.05 mm, `P20_a2_plan` | report | the dx = 0.05 mm run | on-axis p_max, echo energy of the front face (plane 1 mm in front of the sample) | none (reported; criterion to be set by Romain) | mlx |
+| D1 | DCT/DST prototype: time per step at the target size vs the WSWA-FFT path | benchmark | interleaved A/B | speed-up | go if ≥ 1.3 | mlx |
+| D2 | Real-to-real transforms built on the FFT (DCT-II/III/IV, DST-IV) vs `scipy.fft` | unit | scipy.fft.dct / dst | max abs. diff. / max | 1e-12 / 1e-5 | numpy, mlx |
+| D3 | Radial operators and solver with the DCT/DST path vs the WSWA-FFT path (same features as B2/B3) | unit | WSWA-FFT path | e_inf per output, 120 steps | 1e-12 / 1e-4 (Phase 5 values, set by Romain) | numpy, mlx |
+| L1 | Low-rank k-space source correction vs the per-step FFT path, signal matrix of rank K (exact in exact arithmetic) | unit | FFT path | e_inf per output, 120 steps | 1e-12 / 1e-4 | numpy, mlx |
+| L2 | Cost of a per-point source at the target size, FFT path vs low-rank path | benchmark | interleaved A/B | ms/step | none | mlx |
+
+All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
+
+### Physical assumptions and k-Wave conventions relied upon
+- Romain's model (`parametres_simu.m`, `lancer_cas.m`): Sylgard as an absorbing fluid; air as a free surface (Dirichlet p = 0 on the air cells, which keep the water properties); Stokes absorption (y = 2) calibrated at 1 MHz; sharp interfaces aligned with the grid; piston as an `ux` additive source on the cells r ≤ R_tx (effective radius (N + ½) Δr, `docs/formulation.md` §5, AS2: kept as in his scripts for the equivalence, flagged in the bilan); Tukey 0.2 burst; CFL 0.3 on c_water; PML 20 outside.
+- `production` preset (Romain, 2026-12-09): water at 22.25 °C (temperature recorded during the balance measurements; to be confirmed for the hydrophone maps in 6b); 165 mVpp; power 3.580 W (linear interpolation of the balance table; value to be confirmed in 6b). The absolute amplitude does not enter any test of 6a (linear problem).
+- DCT/DST: the WSWA extension of length 4 Ny (whole-sample even at r = 0, odd at r = Ny Δr) has non-zero Fourier coefficients only at the Ny odd radial wavenumbers; the same operator written with real-to-real transforms of length Ny is exact in exact arithmetic (Martucci, IEEE Trans. Signal Process. 42(5), 1994, symmetric convolution and the DTT family). The k-space operator κ(|k|) is applied with the same |k|.
+
+## 2. TDD log
+
+| Date | Test | Red (reason of failure) | Green (key number) | Commit |
+|---|---|---|---|---|
+
+## 3. Decisions taken during the phase
+
+## 4. Phase report (bilan)
