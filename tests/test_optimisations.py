@@ -9,12 +9,16 @@ with the switch off (reference path) and on. docs/progress/phase-5.md: numpy
   taken on the Nx x Ny field before the mirroring along r (forward), and after
   the truncation to Ny columns (inverse). Both maps are linear and act on
   different axes, so they commute: same result, a quarter of the x-FFT work.
+- ``solver2d.COMPILE_STEP``: the source-free parts of the time step (u update,
+  rho update, pressure) are compiled with ``mx.compile`` (fused element-wise
+  kernels); a no-op on numpy.
 """
 
 import numpy as np
 import pytest
 
 import kspace_mlx.radial as radial
+import kspace_mlx.solver2d as solver2d
 from kspace_mlx.grid import KGrid
 from kspace_mlx.solver2d import kspace_first_order_2d
 from kspace_mlx.solver_as import kspace_first_order_as
@@ -67,17 +71,21 @@ def _cart_case():
     return kgrid, {"sound_speed": c, "density": 1000.0}, source, {"mask": mask, "record": RECORD}
 
 
-def _run(solver, case, backend, optimised, monkeypatch):
-    monkeypatch.setattr(radial, "AXIAL_FFT_FIRST", optimised)
+SWITCHES = {"AXIAL_FFT_FIRST": radial, "COMPILE_STEP": solver2d}
+
+
+def _run(solver, case, backend, switch, optimised, monkeypatch):
+    monkeypatch.setattr(SWITCHES[switch], switch, optimised)
     kgrid, medium, source, sensor = case()
     return solver(kgrid, medium, source, sensor, backend=backend, pml_size=10)
 
 
 @pytest.mark.parametrize("solver, case", [(kspace_first_order_as, _as_case), (kspace_first_order_2d, _cart_case)],
                          ids=["axisymmetric", "cartesian"])
-def test_optimised_step_reproduces_the_reference_path(solver, case, backend_name, monkeypatch):
-    ref = _run(solver, case, backend_name, False, monkeypatch)
-    new = _run(solver, case, backend_name, True, monkeypatch)
+@pytest.mark.parametrize("switch", sorted(SWITCHES))
+def test_optimised_step_reproduces_the_reference_path(switch, solver, case, backend_name, monkeypatch):
+    ref = _run(solver, case, backend_name, switch, False, monkeypatch)
+    new = _run(solver, case, backend_name, switch, True, monkeypatch)
     assert sorted(ref) == sorted(new)
     worst = 0.0
     for key in ref:
@@ -85,5 +93,5 @@ def test_optimised_step_reproduces_the_reference_path(solver, case, backend_name
         e = np.abs(a - b).max() / np.abs(a).max()
         worst = max(worst, e)
         assert e < TOL[backend_name], (key, e)
-    print(f"{solver.__name__} {backend_name}: worst e_inf optimised vs reference = {worst:.1e}")
+    print(f"{switch} {solver.__name__} {backend_name}: worst e_inf optimised vs reference = {worst:.1e}")
 

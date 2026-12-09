@@ -87,6 +87,10 @@ class NumpyBackend(Backend):
     def to_numpy(self, a):
         return np.asarray(a)
 
+    def compile(self, fn):
+        """No-op (numpy is eager): returns ``fn``."""
+        return fn
+
     def eval(self, *arrays):
         """No-op (numpy is eager). Returns its argument(s) unchanged."""
         return arrays[0] if len(arrays) == 1 else arrays
@@ -160,6 +164,12 @@ class MlxBackend(Backend):
 
     def to_numpy(self, a):
         return np.array(a)
+
+    def compile(self, fn):
+        """``mx.compile(fn)``: the graph of ``fn`` is traced once per input shape and
+        dtype and its element-wise operations are fused into fewer GPU kernels.
+        Arrays captured by ``fn`` (operators, medium, PML) are constants of the graph."""
+        return self.xp.compile(fn)
 
     def eval(self, *arrays):
         """Evaluate the lazy graph of the given arrays. Returns its argument(s)."""
