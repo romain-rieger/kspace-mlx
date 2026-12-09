@@ -212,6 +212,10 @@ class CartesianOperators:
 # are compiled with the backend's ``compile`` (``mx.compile`` on mlx: fused element-wise
 # kernels; a no-op on numpy). The switch is kept for the equivalence tests.
 COMPILE_STEP = True
+# An additive source with one signal for all its points injects s(n) M, where
+# M = correct(mask) is computed once: the k-space source correction is linear, so
+# correct(s(n) mask) = s(n) correct(mask). Saves a forward and an inverse FFT per step.
+PRECOMPUTED_SOURCE_CORRECTION = True
 
 
 def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, record, final_region, sensor):
@@ -261,9 +265,14 @@ def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, r
             flat = field.reshape(-1)
             flat[term.flat_index] = flat[term.flat_index] + values
             return flat.reshape(field.shape)
-        mat = xp.zeros(field.shape, dtype=be.real_dtype).reshape(-1)
-        mat[term.flat_index] = values
-        return field + ops.correct(mat.reshape(field.shape), name)
+        if name in corrected_masks:
+            return field + values * corrected_masks[name]
+        return field + ops.correct(_scatter(term.flat_index, values, field.shape), name)
+
+    def _scatter(index, values, shape):
+        mat = xp.zeros(shape, dtype=be.real_dtype).reshape(-1)
+        mat[index] = values
+        return mat.reshape(shape)
 
     recorder = SensorRecorder(
         be, mask, Nt, record=record, final_region=final_region, grid=grid,
@@ -275,6 +284,13 @@ def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, r
     zeros = lambda: xp.zeros((Nx, Ny), dtype=be.real_dtype)  # noqa: E731
     p, rho_x, rho_y, u_x, u_y = zeros(), zeros(), zeros(), zeros(), zeros()
     p0_dev = None if p0 is None else be.asarray(p0)  # on the device before the loop
+
+    # Corrected source masks (PRECOMPUTED_SOURCE_CORRECTION), after every host-to-device copy.
+    corrected_masks = {}
+    if PRECOMPUTED_SOURCE_CORRECTION:
+        for name, term in terms.items():
+            if term.mode == "additive" and term.single:
+                corrected_masks[name] = be.eval(ops.correct(_scatter(term.flat_index, 1.0, (Nx, Ny)), name))
 
     def _update_u(p, u_x, u_y):
         dp_dx, dp_dy = ops.grad_p(p)

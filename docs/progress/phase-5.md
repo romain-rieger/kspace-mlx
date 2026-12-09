@@ -47,6 +47,7 @@ Baseline measured before writing the plan (scratch script, target size, ux sourc
 | 2026-12-09 | B6 k-Wave timings (`matlab/bench_as.m`, slope between 100 and 300 steps) | – | as_target single 58–86 ms/step, double 55–79 ms/step (3 runs, noisy); as_water single 17.2, double 20.3; cart2d single 18.6, double 21.5 | see next commit |
 | 2026-12-09 | B2/B3 test_optimised_step_reproduces_the_reference_path (AXIAL_FFT_FIRST) | AttributeError: no AXIAL_FFT_FIRST | stopped (numpy 2.4e-14 > 1e-14, mlx 1.2e-5 > 1e-5), then green with the tolerances set by Romain: numpy 2.4e-14 < 1e-12, mlx 1.2e-5 < 1e-4; as_target 19.8 → 13.0–13.7 ms/step; AS1/AS3 validation pass | see next commit |
 | 2026-12-09 | B2/B3 test_optimised_step_reproduces_the_reference_path[COMPILE_STEP] | AttributeError: no COMPILE_STEP | difference 0.0 (numpy and mlx); interleaved A/B, 3 runs: as_target 17.6–17.9 → 16.1–16.6 ms/step, cart2d 8.6 → 7.3–7.9 ms/step, peak memory as_target 720–760 → 590–650 MiB; fast suite 330 passed, validation 74 passed | see next commit |
+| 2026-12-09 | B2/B3 test_optimised_step_reproduces_the_reference_path[PRECOMPUTED_SOURCE_CORRECTION] (+ case cartesian-sources: additive p with one signal, ux with one signal per point) | AttributeError: no PRECOMPUTED_SOURCE_CORRECTION | numpy 2.4e-14, mlx 9.6e-6; interleaved A/B, 3 runs: as_target 17.8–18.8 → 13.5–15.0 ms/step; fast suite 340 passed, validation 74 passed | see next commit |
 
 ## 3. Decisions taken during the phase
 
@@ -57,6 +58,8 @@ Baseline measured before writing the plan (scratch script, target size, ux sourc
 - **Romain (2026-12-09): B2 1e-12, B3 1e-4 over 120 steps** (option a). Next steps confirmed: `mx.compile`, sensors and sources without host synchronisation, memory, B5.
 - Timing noise: the same build measured 13.0 ms/step (as_target) in one session and 17.9 ms/step two hours later (other load on the machine). Speed-ups are therefore measured as interleaved A/B runs in the same session; absolute times in the bilan come from one final series.
 - `mx.compile` is applied to the source-free parts of the step only (u update, rho update, pressure): source injection indexes the signal with the step number, which would retrace a compiled function at every step.
+- Profile with sensors and sources (as_target): the sensors cost nothing measurable (all outputs vs p_final only); the additive `ux` source cost 3–4 ms/step (a forward and an inverse FFT of the source matrix for the k-space source correction). For a source with one signal the correction is precomputed once (`PRECOMPUTED_SOURCE_CORRECTION`); sources with one signal per point keep the FFT path (Romain's planned per-point source will pay that cost: about 25 % at the target size).
+- The precomputation is placed after the last host-to-device copy, so that `test_no_host_to_device_copy_inside_the_time_loop` (which takes the first FFT as the start of the loop) keeps its meaning; the test is unchanged.
 
 ## 4. Phase report (bilan)
 (written at the end of the phase)

@@ -12,6 +12,9 @@ with the switch off (reference path) and on. docs/progress/phase-5.md: numpy
 - ``solver2d.COMPILE_STEP``: the source-free parts of the time step (u update,
   rho update, pressure) are compiled with ``mx.compile`` (fused element-wise
   kernels); a no-op on numpy.
+- ``solver2d.PRECOMPUTED_SOURCE_CORRECTION``: an additive source with one signal
+  for all its points injects s(n) M, with M the k-space source correction of the
+  mask (computed once); correct(s(n) mask) = s(n) correct(mask) by linearity.
 """
 
 import numpy as np
@@ -71,7 +74,21 @@ def _cart_case():
     return kgrid, {"sound_speed": c, "density": 1000.0}, source, {"mask": mask, "record": RECORD}
 
 
-SWITCHES = {"AXIAL_FFT_FIRST": radial, "COMPILE_STEP": solver2d}
+def _cart_sources_case():
+    """Additive pressure source with one signal, velocity source with one signal per point."""
+    kgrid, medium, source, sensor = _cart_case()
+    t = np.arange(kgrid.Nt) * kgrid.dt
+    disc = np.zeros(source["u_mask"].shape, dtype=bool)
+    disc[20:24, 50:54] = True
+    burst = np.sin(2 * np.pi * 1e6 * t) * (t < 3e-6)
+    n_u = int(source["u_mask"].sum())
+    gains = np.linspace(0.5, 1.5, n_u)[:, None]
+    source = {"p_mask": disc, "p": 1e4 * burst[None, :], "p_mode": "additive",
+              "u_mask": source["u_mask"], "ux": 0.05 * gains * burst[None, :], "u_mode": "additive"}
+    return kgrid, medium, source, sensor
+
+
+SWITCHES = {"AXIAL_FFT_FIRST": radial, "COMPILE_STEP": solver2d, "PRECOMPUTED_SOURCE_CORRECTION": solver2d}
 
 
 def _run(solver, case, backend, switch, optimised, monkeypatch):
@@ -80,8 +97,9 @@ def _run(solver, case, backend, switch, optimised, monkeypatch):
     return solver(kgrid, medium, source, sensor, backend=backend, pml_size=10)
 
 
-@pytest.mark.parametrize("solver, case", [(kspace_first_order_as, _as_case), (kspace_first_order_2d, _cart_case)],
-                         ids=["axisymmetric", "cartesian"])
+@pytest.mark.parametrize("solver, case", [(kspace_first_order_as, _as_case), (kspace_first_order_2d, _cart_case),
+                                           (kspace_first_order_2d, _cart_sources_case)],
+                         ids=["axisymmetric", "cartesian", "cartesian-sources"])
 @pytest.mark.parametrize("switch", sorted(SWITCHES))
 def test_optimised_step_reproduces_the_reference_path(switch, solver, case, backend_name, monkeypatch):
     ref = _run(solver, case, backend_name, switch, False, monkeypatch)
