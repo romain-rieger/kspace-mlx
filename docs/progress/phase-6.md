@@ -1,6 +1,6 @@
 # Phase 6a — Production case without experimental data
 
-Status: plan written
+Status: bilan submitted (before /ship)
 Branch: `phase-6-production-case`
 
 Phase 6 is split in two (Romain, 2026-12-09): **6a** (this file) needs no measured data; **6b** (source fitted on measured fields, comparison with the hydrophone maps and the balance, uncertainty budget) is planned when the experimental information is available (`docs/private/`, not tracked).
@@ -79,3 +79,54 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 - Reference files < 5 MB: `kmx_h5write` compresses arrays above 1e4 elements (was 1e5); no effect on the data or on the existing references.
 
 ## 4. Phase report (bilan)
+
+### Built
+- `examples/sylgard_absorber/`: case builder of the production case (`case.py`: `Params` with presets `romain_2026_12` and `production`, `build_case`, four geometries, reference case, `truncate`, `export_inputs`), export command (`export.py`), grid convergence script (`convergence.py`).
+- `matlab/ref_P6.m`: k-Wave references of production cases from the exported inputs (optional k-Wave C++ run); `kmx_run_case` option `casts`.
+- `kspace_mlx/radial.py`: radial operators by DCT-II/III/IV and DST-IV of length Ny (`RealToRealTransforms`, switch `RADIAL_DTT`, default on); `docs/formulation.md` §5.
+- `kspace_mlx/solver2d.py`: low-rank k-space correction of per-point additive sources (`low_rank_factors`, switch `LOW_RANK_SOURCE_CORRECTION`, `LOW_RANK_MAX = 8`).
+
+### Test results
+
+| Test | Type | Backend | Metric | Value | Tolerance | Status |
+|---|---|---|---|---|---|---|
+| S1–S3 builder (11 tests) | unit | numpy | exact / 1e-9 | pass | – | pass |
+| S4 builder vs Romain's MATLAB inputs (4 geometries + REF20) | check (local) | – | max diff. | 0 (maps, masks, dt, Nt), 1.9e-16 (signal) | 0 / 1e-12 | pass |
+| D2 transforms vs scipy.fft | unit | numpy, mlx | max diff. / max | mlx ≤ 3.3e-7 | 1e-12 / 1e-5 | pass |
+| D3 operators and solver vs mirrored FFT (120 steps) | unit | numpy, mlx | e_inf | 1.6e-14 / 9.1e-6 | 1e-12 / 1e-4 | pass |
+| L1 low-rank source vs FFT path (120 steps) | unit | numpy, mlx | e_inf | 1.2e-14 / 7.4e-6 | 1e-12 / 1e-4 | pass |
+| V-P1–V-P3 production case, dx 0.3 mm (REF20, plan, cone; full duration + 130 µs) | validation | numpy, mlx | e_inf | 7.0e-13 / 5.5e-4 | 1e-6 / 1e-3 | pass |
+| V-P4 production step dx 0.1 mm | validation | mlx | e_inf | uy_non_staggered 1.06e-3; others ≤ 1.2e-4 | 1e-3 | **fail, stop** (not committed) |
+| C-P1 convergence 0.1 vs 0.05 mm | report | mlx | see TDD log | echo energy +0.49 %; on-axis p_max 1.1–5.3 % (6.9 % next to the source) | none | reported |
+| Earlier validation (C1–C5s, AS1, AS3, F1t, A2) with the DCT/DST path | validation | numpy, mlx | e_inf | AS1/AS3 1.29e-10 / 6.7e-5 | 1e-6 / 1e-3 | 74 passed |
+| Fast suite | unit | numpy, mlx | – | – | – | 403 passed |
+
+### Benchmarks (MacBook Pro M5; ms per step, slope between two step counts)
+
+| Case | kspace-mlx Phase 5 | kspace-mlx Phase 6a | k-Wave C++ OMP | k-Wave MATLAB single |
+|---|---|---|---|---|
+| as_target 2000 × 250 + PML | 10.8–15.1 | **6.8–7.2** (26 000 steps: 2.9–3.1 min) | 10.0–13.7 | 89 |
+| as_target, per-point source (rank 2) | 8.1–10.7 (FFT path, this phase) | 5.5–6.3 | – | – |
+| Production case dx 0.1 mm (1985 × 250, Nt 17 115, all sensors) | – | 284–334 s for 2 runs (with and without sample) | 198 s (1 run) | 1304 s (1 run) |
+| Production case dx 0.05 mm (3992 × 484, Nt 34 230) | – | 1672–1835 s for 2 runs | – | – |
+
+### `/ship` review: findings and how they were handled
+- To be run (typed by Romain) after his decision on V-P4: `/ship` commits every modified file, including the uncommitted V-P4 test and reference.
+
+### Deviations from the plan
+- V-P1–V-P3 references regenerated before their first commit (final fields below the float32 floor at the full duration; §3); two test functions added for the 130 µs references.
+- V-P4: stop (see open question 1/).
+- `kmx_h5write` compresses arrays above 1e4 elements (was 1e5), to keep the references below 5 MB.
+
+### Open questions for Romain
+1/ V-P4 (dx 0.1 mm, 17 115 steps): `uy_non_staggered` fails at 1.06e-3 (tolerance 1e-3), only at the sensor points on the axis. There u_r = 0 physically; the recorded value (≈ 16 % of the maximum of that output) comes from k-Wave's periodic half-cell shift along r, and two float32 codes of k-Wave (MATLAB single and C++) differ by 1.13e-3 on it. Options: (a) record `u_non_staggered` off the axis only in this reference (regeneration of an uncommitted reference); (b) keep the reference and exclude `uy_non_staggered` on r = 0 from the metric; (c) a tolerance for long runs of that output; (d) leave V-P4 out (dx 0.3 mm cases cover every output).
+2/ Convergence: no criterion was set. Echo energy converges to 0.5 % at dx = 0.1 mm; the on-axis peak pressure near the sample faces differs by 3.5–5.3 % between 0.1 and 0.05 mm. Is dx = 0.1 mm acceptable for 6b, or should production runs use 0.05 mm (about 15 min per run with kspace-mlx)?
+3/ The piston keeps the rule r ≤ R_tx of the MATLAB scripts (effective radius (N + ½) Δr: 14.25 mm at 0.1 mm, 14.275 mm at 0.05 mm, nominal 14.2875 mm). Should the builder use N = round(a/Δr − ½) (formulation §5, AS2) for the production runs?
+4/ Reminder: hydrophone calibration, origin of z and alignment of the scans, meaning of "CP", acquisition chain, open points of the balance (request sent to the experimenters).
+
+### Proposed next phase
+- 6b (when the experimental answers are in): conversion of the maps to pressure, placement of the measured planes, source fitted on the measured fields (per-point, low-rank path), comparison with the maps and the balance, uncertainty budget.
+
+### Skills used
+- `matlab -batch` (background shell) for the k-Wave references and timings; MATLAB scratch script for S4; no other skill. `/ship` to be typed by Romain.
+
