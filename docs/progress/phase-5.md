@@ -50,6 +50,7 @@ Baseline measured before writing the plan (scratch script, target size, ux sourc
 | 2026-12-09 | B2/B3 test_optimised_step_reproduces_the_reference_path[PRECOMPUTED_SOURCE_CORRECTION] (+ case cartesian-sources: additive p with one signal, ux with one signal per point) | AttributeError: no PRECOMPUTED_SOURCE_CORRECTION | numpy 2.4e-14, mlx 9.6e-6; interleaved A/B, 3 runs: as_target 17.8–18.8 → 13.5–15.0 ms/step; fast suite 340 passed, validation 74 passed | see next commit |
 | 2026-12-09 | B5 benchmarks/precision_float32.py --field narrowband --nt 26000 (2048 × 1024, mlx, all optimisations on) | – | e_inf 3.9e-5 (10 000), 8.0e-5 (25 999), max 1.6e-4 (24 000) < 1e-3; 14.7 ms/step | – |
 | 2026-12-09 | B6 final series (interleaved, 3 runs each, optimisations off/on) and k-Wave rerun | – | see §4 | – |
+| 2026-12-09 | B6 k-Wave C++ (after the bilan, Romain's answer 1/): `bench_as(..., binaries_path)`, 2 interleaved series kspace-mlx / k-Wave MATLAB / C++ | – | as_target: mlx 10.8–11.1, C++ 10.0–13.7, MATLAB single 89, double 102–107 ms/step; as_water: mlx 1.4–1.5, C++ 2.3–11.4, MATLAB single 18.2–18.5; C++ vs MATLAB single e_inf 1.2e-5–2.9e-5 (p, p_max_all, p_final) | – |
 
 ## 3. Decisions taken during the phase
 
@@ -98,26 +99,26 @@ Baseline measured before writing the plan (scratch script, target size, ux sourc
 
 ### Benchmarks (MacBook Pro M5, 10 cores, 32 GB; ms per time step)
 
-| Case | kspace-mlx, Phase 4 code | kspace-mlx, Phase 5 | k-Wave 1.4.1 single | k-Wave double | Speed-up vs k-Wave single |
-|---|---|---|---|---|---|
-| as_target 2000 × 250 + PML | 23.4–25.5 | **11.6–15.1** | 58–90 | 55–113 | 4–8 |
-| as_target, 26 000 steps | 10.2–11.0 min | **5.0–6.6 min** | 25–39 min | 24–49 min | |
-| as_water 600 × 100 + PML | 2.9–3.0 | 1.4–2.0 | 17–24 | 20–21 | 9–17 |
-| cart2d 1024² | 7.6–8.1 | 6.4–8.4 | 18.6 | 21.5 | 2–3 |
-| numpy (float64, CPU), as_target | 266 | – | – | – | – |
+| Case | kspace-mlx, Phase 4 code | kspace-mlx, Phase 5 | k-Wave 1.4.1 single | k-Wave double | k-Wave C++ OMP (float32, 10 cores) | Speed-up vs k-Wave single | Speed-up vs k-Wave C++ |
+|---|---|---|---|---|---|---|---|
+| as_target 2000 × 250 + PML | 23.4–25.5 | **10.8–15.1** | 58–90 | 55–113 | 10.0–13.7 | 4–8 | 0.9–1.2 |
+| as_target, 26 000 steps | 10.2–11.0 min | **4.7–6.6 min** | 25–39 min | 24–49 min | 4.3–5.9 min | | |
+| as_water 600 × 100 + PML | 2.9–3.0 | 1.4–2.0 | 17–24 | 20–21 | 2.3–2.9 (one series 11.4) | 9–17 | 1.5–2 |
+| cart2d 1024² | 7.6–8.1 | 6.4–8.4 | 18.6 | 21.5 | not measured | 2–3 | |
+| numpy (float64, CPU), as_target | 266 | – | – | – | – | – | – |
 
 Peak memory (mlx allocator) at the target size: 1.09 GiB → 0.49–0.70 GiB. k-Wave memory not measured.
-All times vary by up to 30 % between series on this machine (other load); the Phase 4 / Phase 5 columns come from interleaved runs in one session, the k-Wave columns from 4 series (100 and 300 steps).
+All times vary by up to 30 % between series on this machine (other load); the Phase 4 / Phase 5 columns come from interleaved runs in one session, the k-Wave columns from 4 series (100 and 300 steps). k-Wave C++ column (added after the bilan): 3 series, two of them interleaved with kspace-mlx runs in one session (kspace-mlx 10.8 and 11.1 ms/step at the target size in that session); time measured around the `kspaceFirstOrderASC` call, i.e. including the HDF5 input/output, slope between two step counts. The C++ code applies the radial symmetry with DCT/DST along r, not with the FFT of the mirrored field (`WSWA-FFT` of MATLAB): agreement with MATLAB single 1.2e-5–2.9e-5 (e_inf, p, p_max_all, p_final), at float32 level.
 
 ### Deviations from the plan and decisions
 - B2/B3 tolerances: 1e-14 / 1e-5 in the plan, not met by rounding accumulation over 120 steps; stop, then **1e-12 / 1e-4 set by Romain** (§3).
 - The `cartesian-sources` case was added to the equivalence test (additive p source, ux with one signal per point) to cover both source paths.
 - Optimisation (d) "others suggested by the profile": the profile showed that the additive source costs 25 % of a step; it was optimised instead of further FFT work.
-- k-Wave C++ binary not built (§3).
-- DCT/DST path not started: after this phase the step is 8 radial FFTs on the 4·Ny grid plus element-wise passes; a real-to-real transform of length Ny would remove the 4× extension, at the cost of writing new Metal kernels. Estimated gain: up to 2× on the axisymmetric step. Not needed for the target case (5–7 min per run).
+- k-Wave C++ binary built after the bilan (Romain's answer 1/; §3): outside the repository, local macOS patch, timed through `bench_as(file, steps, out, binaries_path)`. At the target size it runs as fast as kspace-mlx (ratio 0.9–1.2); kspace-mlx is 1.5–2 times faster only on the small case. The speed-up of kspace-mlx over k-Wave holds against MATLAB (4–8), not against the C++ code.
+- DCT/DST path not started: after this phase the step is 8 radial FFTs on the 4·Ny grid plus element-wise passes; a real-to-real transform of length Ny would remove the 4× extension, at the cost of writing new Metal kernels. Estimated gain: up to 2× on the axisymmetric step. Not needed for the target case (5–7 min per run). With the C++ comparison, this path is the one that would give kspace-mlx a clear advantage at the target size: the C++ code already uses length-Ny real-to-real transforms.
 
 ### Open questions for Romain
-1/ k-Wave C++ binary (`kspaceFirstOrderASC`): should I try to build it on macOS (Homebrew install of hdf5, fftw, libomp and the k-Wave C++ sources), or should the comparison stay against k-Wave MATLAB only?
+1/ k-Wave C++ binary (`kspaceFirstOrderASC`): **built and timed after the bilan, see Benchmarks and §3.**
 2/ Per-point source (planned for Phase 6): it keeps one forward and one inverse FFT per step for the k-space correction, about +25 % run time at the target size. Acceptable, or should a cheaper path be studied in Phase 6?
 3/ B5 improved compared with Phase 2 (max 1.6e-4 instead of 5.4e-4): **explained after the bilan, see §3** (sound speed of the script, not the code).
 4/ Reminder (non-blocking for this phase, needed for Phase 6): experimental information still missing to compare the simulations with the measurements: hydrophone calibration at 1 MHz (conversion from volts to pascals), origin of the axial coordinate z of the hydrophone scans, meaning of the labels "BP" and "CP" of the scan files, description of the acquisition chain, and an unresolved point in the processing of the radiation-force-balance measurements. Details in Romain's private notes (not in the repository).

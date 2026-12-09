@@ -126,6 +126,7 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 | Benchmarks | `python3 benchmarks/run.py --case <name>` |
 | Export a benchmark case for k-Wave | `python3 benchmarks/run.py --case <name> --export benchmarks/results/<name>.h5 --steps 300` |
 | k-Wave timing of an exported case | `matlab -batch "addpath(genpath(getenv('KWAVE_PATH'))); cd matlab; bench_as('../benchmarks/results/<name>.h5', [100 300], '../benchmarks/results/kwave_<name>.csv')"` |
+| Same, plus the k-Wave C++ binary (folder of `kspaceFirstOrder-OMP` in `KWAVE_CPP_BIN`) | `matlab -batch "addpath(genpath(getenv('KWAVE_PATH'))); cd matlab; bench_as('../benchmarks/results/<name>.h5', [100 300], '../benchmarks/results/kwave_<name>_cpp.csv', getenv('KWAVE_CPP_BIN'))"` |
 
 (Update this table as soon as a command changes.)
 
