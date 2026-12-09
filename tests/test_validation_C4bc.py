@@ -2,8 +2,7 @@
 
 References: tests/reference/C4b_rho{2,10,100}.h5 (matlab/ref_C4b.m), C4c_{normal,oblique}.h5
 (matlab/ref_C4c.m). numpy vs DataCast='off', mlx vs 'single'. C4b also checks stability
-over 5000 steps: the largest |p| over the last 1000 steps does not exceed that over
-the first 4000 (no growth).
+over 5000 steps: the largest |p| over successive windows of 1000 steps does not grow.
 """
 
 import numpy as np
@@ -31,7 +30,9 @@ def test_matches_kwave(backend_name, case):
             bad.append((key, e_inf))
     assert not bad, bad
     if case.startswith("C4b"):
+        # stability (strengthened after the /ship review, Phase 3): the maximum of |p| over
+        # successive windows of 1000 steps must not grow once the direct pulse has passed
         p = np.abs(out["p"].astype(float))
-        late, early = p[:, -1000:].max(), p[:, :-1000].max()
-        print(f"{case} {backend_name}: max|p| last 1000 steps / before = {late / early:.2e}")
-        assert late <= early
+        windows = [p[:, i:i + 1000].max() for i in range(0, p.shape[1], 1000)]
+        print(f"{case} {backend_name}: max|p| per 1000 steps = " + " ".join(f"{w:.2e}" for w in windows))
+        assert all(b <= a for a, b in zip(windows, windows[1:]))
