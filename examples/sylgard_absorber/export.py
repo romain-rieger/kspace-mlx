@@ -10,7 +10,7 @@ Preset ``production`` unless ``--preset romain_2026_12``.
 import argparse
 import re
 
-from examples.sylgard_absorber.case import Params, build_case, export_inputs, truncate
+from examples.sylgard_absorber.case import Params, build_case, export_inputs, reference_points, truncate
 
 
 def parse_case(name):
@@ -33,12 +33,15 @@ def main(argv=None):
     ap.add_argument("--record", default=None, help="comma-separated recorded quantities (default: all of the case)")
     ap.add_argument("--t-end", type=float, default=None,
                     help="stop at this time [s] instead of the full duration (e.g. 130e-6 for full-grid outputs)")
+    ap.add_argument("--off-axis", action="store_true",
+                    help="keep only the reference points with r > 0 (u_r = 0 on the axis: phase-6.md §3)")
     a = ap.parse_args(argv)
     geometry, n_cycles, alpha, with_sample = parse_case(a.case)
     case = build_case(getattr(Params, a.preset)(), geometry, n_cycles, alpha, with_sample, a.dx)
     if a.t_end is not None:
         truncate(case, a.t_end)
-    export_inputs(case, a.out, record=a.record.split(",") if a.record else None)
+    points = [q for q in reference_points(case) if q[1] > 0] if a.off_axis else None
+    export_inputs(case, a.out, points=points, record=a.record.split(",") if a.record else None)
     k = case["kgrid"]
     print(f"{a.case} ({a.preset}, dx {a.dx * 1e3:g} mm): {k.Nx} x {k.Ny}, Nt {k.Nt} -> {a.out}")
 

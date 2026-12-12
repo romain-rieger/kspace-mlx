@@ -72,3 +72,34 @@ def test_reference_inputs_at_130_us_are_those_of_the_builder(case):
 @pytest.mark.parametrize("case", FINAL_CASES)
 def test_final_fields_match_kwave(backend_name, case):
     test_matches_kwave(backend_name, case)
+
+
+# V-P4 references (Romain, 2026-12-13, option a): u_r = 0 on the axis and the value k-Wave records
+# there for u_non_staggered comes from its periodic half-cell shift along r; it is recorded at the
+# off-axis reference points only (phase-6.md §3).
+PRODUCTION_STEP = {"P6_P20_a2_plan_dx01": {"p", "p_max_all"},
+                   "P6_P20_a2_plan_dx01_offaxis": {"ux_non_staggered", "uy_non_staggered"}}
+
+
+@pytest.mark.validation
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", sorted(PRODUCTION_STEP))
+def test_production_step_matches_kwave_single(name):
+    """V-P4: flat sample at dx = 0.1 mm (1985 x 250, Nt 17 115), mlx vs k-Wave single only
+    (k-Wave double ~30 min, numpy ~75 min; phase-6.md). p and p_max_all at all reference points,
+    u_non_staggered at the off-axis ones."""
+    pytest.importorskip("mlx.core")
+    ref_all = load(name)
+    inputs = ref_all["inputs"]
+    c = build_case(Params.production(), "plan", 20, 2.0, True, dx=0.1e-3)
+    assert (inputs["Nx"], inputs["Ny"], inputs["Nt"], inputs["dt"]) == (c["kgrid"].Nx, c["kgrid"].Ny, c["kgrid"].Nt, c["kgrid"].dt)
+    out = run_from_inputs(inputs, "mlx")
+    ref = ref_all["single"]
+    assert set(out) == set(ref) == PRODUCTION_STEP[name]
+    bad = []
+    for key in sorted(ref):
+        e_inf, e_2 = errors(np.ravel(out[key]), np.ravel(ref[key]))
+        print(f"{name} mlx {key:18s} e_inf = {e_inf:.3e}  e_2 = {e_2:.3e}")
+        if not e_inf < TOL["mlx"]:
+            bad.append((key, e_inf))
+    assert not bad, bad

@@ -69,6 +69,7 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 | 2026-12-09 | L1 tests/test_low_rank_source.py (factors, full-rank fallback, solver AS and 2D, rank 2 and rank 3 per-point signals) | ImportError: no low_rank_factors | 11 passed; numpy ≤ 1.2e-14, mlx ≤ 7.4e-6 (tol. 1e-12 / 1e-4); fast suite 403 passed | see next commit |
 | 2026-12-09 | V-P1–V-P3 tests/test_validation_P6.py (REF20, P20_a2_plan, P20_a2_sortie_cone; dx 0.3 mm, production preset) | references generated first (matlab/ref_P6.m); first run: mlx failed on the final fields only (REF20 p_final 3.7e-2, plan 1.2–1.4e-3), float32 floor (see §3) | after regeneration (§3): 18 passed; worst numpy 7.0e-13, mlx 5.5e-4 (REF20 uy_non_staggered); final fields at 130 us 0.2–0.93 of the field maximum | see next commit |
 | 2026-12-09 | V-P4 test_production_step_matches_kwave_single (dx 0.1 mm, 1985 × 250, Nt 17 115, mlx vs k-Wave single) | reference generated first (k-Wave single 1304 s, C++ 198 s) | **fails on one output**: uy_non_staggered 1.06e-3 > 1e-3 (p 1.2e-4, ux_non_staggered 1.1e-4, p_max_all 4.0e-5); worst points on the axis (r = 0), where u_r is zero and the recorded value comes from k-Wave's periodic half-cell shift along r; k-Wave C++ vs k-Wave single on the same output: 1.13e-3. **Stop** (CLAUDE.md): test and reference not committed, question for Romain | – |
+| 2026-12-13 | V-P4 after Romain's decision (option a, §3): two k-Wave single references (774 s and 885 s) | red: references missing | 2 passed; mlx p 1.2e-4, p_max_all 4.0e-5, ux_non_staggered (r > 0) 4.7e-5, uy_non_staggered (r > 0) 9.6e-5 | see next commit |
 | 2026-12-09 | C-P1 examples/sylgard_absorber/convergence.py --dx 0.1e-3 0.05e-3 (plan, production, mlx) | – | front-face echo: peak +0.28 %, energy +0.49 % (0.02 dB); on-axis p_max (relative to the water maximum): 6.9 % at z = 0.1 mm (cell next to the source plane), 1.1–1.3 % for 10 < z < 80 mm, 3.5 % at 154.6 mm (in front of the sample), 5.3 % at 174.3 mm (near the back face); run time 284–334 s (0.1 mm, 2 runs) and 1672–1835 s (0.05 mm, 3992 × 484, Nt 34 230) | – |
 | 2026-12-09 | L2 per-point ux source (rank 2) at the target size, FFT path vs low-rank path, slope 100–300 steps, 2 interleaved runs | – | FFT path 10.7 / 8.1 ms/step, low-rank 5.5 / 6.3 ms/step | – |
 | 2026-12-09 | B6 rerun (benchmarks/run.py, slope, 2 runs) | – | as_target 6.79 / 7.23 ms/step (26 000 steps: 2.9–3.1 min, peak 452 MiB), as_water 0.72 / 1.45, cart2d 5.09 / 6.71 | – |
@@ -76,6 +77,9 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 ## 3. Decisions taken during the phase
 - **D1 go** (2026-12-09): the DCT/DST prototype gives a full-step speed-up of 1.5–2.2 at the target size (criterion ≥ 1.3); implemented as `radial.RADIAL_DTT` (default), mirrored-FFT path kept behind the switch.
 - **Production-case references regenerated before their first commit** (CLAUDE.md exception of 2026-12-09). At the full duration (346 µs) the burst has left the domain: the final fields are residues, 9.3e-5 (REF20) and 2.1e-3 (plan) of the field maximum, and k-Wave single itself differs from k-Wave double by 3.8e-2 (REF20 p_final) and 1.2e-3 (plan p_final): below the float32 floor. kspace-mlx was not the cause (mirrored-FFT path: 5.4e-2 and 1.5e-3). The references now record p, u_non_staggered and p_max_all over the full duration, and three more references (`P6_<case>_t130.h5`) stop at t = 130 µs (burst crossing the sample, final fields 0.2–0.93 of the maximum) and record p_final and u_final. Tolerances, metrics and the existing tests are unchanged; two test functions were added for the 130 µs references.
+- **V-P4, decision of Romain (2026-12-13, option a).** `u_non_staggered` is recorded at the off-axis reference points only: u_r = 0 on the axis, and the value k-Wave records there comes from its periodic half-cell shift along r (two float32 k-Wave codes differ by 1.13e-3 on it). The uncommitted reference was replaced by two k-Wave single runs: `P6_P20_a2_plan_dx01.h5` (p, p_max_all, all reference points) and `P6_P20_a2_plan_dx01_offaxis.h5` (u_non_staggered, r > 0; `export.py --off-axis`). The V-P4 test, never committed, was parametrised over the two files; tolerance unchanged (1e-3).
+- **Production grid (Romain, 2026-12-13):** dx = 0.05 mm for 6b (C-P1: on-axis p_max differs by 3.5–5.3 % between 0.1 and 0.05 mm near the sample faces).
+- **Piston radius (open question 3/ of the first bilan):** no change needed. The mask r_j ≤ a (+1e-9) keeps the indices j ≤ N_a = floor(a/Δr), and floor(a/Δr) = round(a/Δr − ½) for every Δr: it is already the AS2 choice (formulation §5, a_eff = (N_a + ½) Δr closest to a). a_eff = 14.25 / 14.25 / 14.275 mm at Δr = 0.3 / 0.1 / 0.05 mm, for a = 14.2875 mm (|a_eff − a| ≤ Δr/2 is the best a grid allows).
 - Reference files < 5 MB: `kmx_h5write` compresses arrays above 1e4 elements (was 1e5); no effect on the data or on the existing references.
 
 ## 4. Phase report (bilan)
@@ -96,7 +100,7 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 | D3 operators and solver vs mirrored FFT (120 steps) | unit | numpy, mlx | e_inf | 1.6e-14 / 9.1e-6 | 1e-12 / 1e-4 | pass |
 | L1 low-rank source vs FFT path (120 steps) | unit | numpy, mlx | e_inf | 1.2e-14 / 7.4e-6 | 1e-12 / 1e-4 | pass |
 | V-P1–V-P3 production case, dx 0.3 mm (REF20, plan, cone; full duration + 130 µs) | validation | numpy, mlx | e_inf | 7.0e-13 / 5.5e-4 | 1e-6 / 1e-3 | pass |
-| V-P4 production step dx 0.1 mm | validation | mlx | e_inf | uy_non_staggered 1.06e-3; others ≤ 1.2e-4 | 1e-3 | **fail, stop** (not committed) |
+| V-P4 production step dx 0.1 mm (u_non_staggered off the axis, §3) | validation | mlx | e_inf | ≤ 1.2e-4 (first run, on-axis uy_non_staggered: 1.06e-3) | 1e-3 | pass |
 | C-P1 convergence 0.1 vs 0.05 mm | report | mlx | see TDD log | echo energy +0.49 %; on-axis p_max 1.1–5.3 % (6.9 % next to the source) | none | reported |
 | Earlier validation (C1–C5s, AS1, AS3, F1t, A2) with the DCT/DST path | validation | numpy, mlx | e_inf | AS1/AS3 1.29e-10 / 6.7e-5 | 1e-6 / 1e-3 | 74 passed |
 | Fast suite | unit | numpy, mlx | – | – | – | 403 passed |
@@ -111,11 +115,11 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 | Production case dx 0.05 mm (3992 × 484, Nt 34 230) | – | 1672–1835 s for 2 runs | – | – |
 
 ### `/ship` review: findings and how they were handled
-- To be run (typed by Romain) after his decision on V-P4: `/ship` commits every modified file, including the uncommitted V-P4 test and reference.
+- To be run (typed by Romain); the working tree is clean.
 
 ### Deviations from the plan
 - V-P1–V-P3 references regenerated before their first commit (final fields below the float32 floor at the full duration; §3); two test functions added for the 130 µs references.
-- V-P4: stop (see open question 1/).
+- V-P4: stopped on the first run; references split after Romain's decision (§3).
 - `kmx_h5write` compresses arrays above 1e4 elements (was 1e5), to keep the references below 5 MB.
 
 ### Open questions for Romain
