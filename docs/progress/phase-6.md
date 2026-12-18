@@ -119,7 +119,7 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 
 ### `/ship` review: findings and how they were handled
 Run on 2026-12-18 (`code-review`, high effort, `origin/main...HEAD`). Two findings:
-1. **Unpublished balance data in the branch** (`examples/sylgard_absorber/case.py` table V → W, the powers in `tests/test_sylgard_case.py` and in this file, u0 in `tests/reference/P6_*.h5`). Romain chose to publish them (2026-12-18, option a). The agreement is to be written into CLAUDE.md "Git and publication" by Romain: the auto-mode classifier refused the edit by Claude. Until then the branch is not pushed.
+1. **Unpublished balance data in the branch** (`examples/sylgard_absorber/case.py` table V → W, the powers in `tests/test_sylgard_case.py` and in this file, u0 in `tests/reference/P6_*.h5`). Romain chose to publish them (2026-12-18, option a). Romain wrote the agreement into CLAUDE.md "Git and publication" himself (the auto-mode classifier refused the edit by Claude); committed with this file.
 2. **Full SVD of the n_points × Nt signal matrix** before every per-point additive source (cost n² Nt, memory n Nt). Fixed: randomised range finder, only an l × Nt matrix (l = k_max + 5) is factorised; commit a0290fa (TDD log).
 
 Conflict with CLAUDE.md: the `/ship` text advises pushing the branch and running `/steward`. Not done: nothing is pushed before Romain approves the bilan (CLAUDE.md, "Git and publication").
