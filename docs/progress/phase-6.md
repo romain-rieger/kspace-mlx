@@ -1,6 +1,6 @@
 # Phase 6a — Production case without experimental data
 
-Status: bilan updated after the /ship review (2026-12-18)
+Status: bilan approved by Romain (2026-12-18); `/ship` review done, findings addressed
 Branch: `phase-6-production-case`
 
 Phase 6 is split in two (Romain, 2026-12-09): **6a** (this file) needs no measured data; **6b** (source fitted on measured fields, comparison with the hydrophone maps and the balance, uncertainty budget) is planned when the experimental information is available (`docs/private/`, not tracked).
