@@ -217,6 +217,50 @@ COMPILE_STEP = True
 # correct(s(n) mask) = s(n) correct(mask). Saves a forward and an inverse FFT per step.
 PRECOMPUTED_SOURCE_CORRECTION = True
 
+# Phase 6a (docs/progress/phase-6.md, L1): an additive source with one signal per point
+# whose signal matrix S has a small numerical rank K is factorised once, S = U W; then
+# correct(scatter(S[:, n])) = sum_k W[k, n] correct(scatter(U[:, k])) (linearity): K
+# corrected masks replace a forward and an inverse FFT per step when K <= LOW_RANK_MAX.
+LOW_RANK_SOURCE_CORRECTION = True
+LOW_RANK_MAX = 8
+
+
+def low_rank_factors(signal, k_max=LOW_RANK_MAX, oversampling=4):
+    """(U, W) with ``signal = U @ W`` to rounding, U of K <= ``k_max`` orthonormal columns,
+    or None if the numerical rank exceeds ``k_max``. Rank: singular values above
+    max(shape) eps sigma_1 (float64, host).
+
+    The n_points x Nt matrix S is never factorised whole (cost n^2 Nt, memory n Nt):
+    its range is sampled by l = k_max + 1 + ``oversampling`` Gaussian directions,
+    Q = orth(S Omega), and only the l x Nt matrix Q^T S goes through an SVD
+    (randomised range finder, Halko, Martinsson & Tropp, SIAM Rev. 53(2), 2011, §4).
+    If rank(S) <= k_max < l, range(S Omega) = range(S) with probability one and the
+    factors are exact to rounding; a residual check guards the acceptance. Cost O(n Nt l).
+    """
+    s = np.asarray(signal, dtype=float)
+    n, length = s.shape
+    l = k_max + 1 + oversampling
+    if min(n, length) <= l:
+        u, sv, vt = np.linalg.svd(s, full_matrices=False)
+    else:
+        omega = np.random.default_rng(0).standard_normal((length, l))
+        q, _ = np.linalg.qr(s @ omega)
+        ub, sv, vt = np.linalg.svd(q.T @ s, full_matrices=False)
+        u = q @ ub
+    if sv.size == 0 or sv[0] == 0:
+        return None
+    tol = max(s.shape) * np.finfo(float).eps
+    k = int(np.count_nonzero(sv > tol * sv[0]))
+    if k > k_max:
+        return None
+    U, W = u[:, :k], sv[:k, None] * vt[:k]
+    # residual ||S - U W||_F, by blocks of columns (no n x Nt temporary)
+    block = max(1, (1 << 22) // max(n, 1))
+    res2 = sum(np.sum((s[:, j:j + block] - U @ W[:, j:j + block]) ** 2) for j in range(0, length, block))
+    if np.sqrt(res2) > tol * np.linalg.norm(s):
+        return None
+    return U, W
+
 
 def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, record, final_region, sensor):
     """Time stepping shared by the Cartesian and axisymmetric solvers (docs/formulation.md §2-§4).
@@ -267,6 +311,11 @@ def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, r
             return flat.reshape(field.shape)
         if name in corrected_masks:
             return field + values * corrected_masks[name]
+        if name in low_rank_masks:
+            masks, weights = low_rank_masks[name]
+            for k, m in enumerate(masks):
+                field = field + weights[k, n] * m
+            return field
         return field + ops.correct(_scatter(term.flat_index, values, field.shape), name)
 
     def _scatter(index, values, shape):
@@ -291,6 +340,13 @@ def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, r
         for name, term in terms.items():
             if term.mode == "additive" and term.single:
                 corrected_masks[name] = be.eval(ops.correct(_scatter(term.flat_index, 1.0, (Nx, Ny)), name))
+    low_rank_masks = {}
+    if LOW_RANK_SOURCE_CORRECTION:
+        for name, term in terms.items():
+            if term.mode == "additive" and not term.single and term.factors is not None:
+                u, w = term.factors
+                masks = [be.eval(ops.correct(_scatter(term.flat_index, u[:, k], (Nx, Ny)), name)) for k in range(u.shape[1])]
+                low_rank_masks[name] = (masks, w)
 
     def _update_u(p, u_x, u_y):
         dp_dx, dp_dy = ops.grad_p(p)
@@ -344,6 +400,11 @@ class _DeviceTerm:
         self.flat_index = be.asarray(term.flat_index)
         self.signal = be.asarray(term.signal)
         self.single = term.signal.shape[0] == 1
+        self.factors = None  # (U, W) on the device, for LOW_RANK_SOURCE_CORRECTION
+        if LOW_RANK_SOURCE_CORRECTION and term.mode == "additive" and not self.single:
+            f = low_rank_factors(term.signal)
+            if f is not None:
+                self.factors = (be.asarray(f[0]), be.asarray(f[1]))
 
     def values(self, n):
         # one signal: a scalar broadcast to every point (no n_points x Nt copy)

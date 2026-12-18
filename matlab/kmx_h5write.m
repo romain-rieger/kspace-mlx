@@ -28,7 +28,7 @@ for i = 1:numel(names)
         if islogical(value)
             value = uint8(value);
         end
-        if numel(value) > 1e5
+        if numel(value) > 1e4
             % large arrays (e.g. per-point source signals, mostly zeros): gzip chunks
             chunk = min(size(value), [4096 256]);
             h5create(filename, path, size(value), 'Datatype', class(value), ...

@@ -79,7 +79,7 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 - After Romain approves the report: squash-merge the phase branch into `main`, tag `phase-<n>`, push `main`, the tag **and the phase branch** (decided by Romain, 2026-12-09, from Phase 3 on: the commit hashes of the TDD log in `docs/progress/phase-<n>.md` must resolve on the public project). Before pushing the phase branch, check that none of its commits holds personal data or paths. Ask for confirmation before the push itself.
 - Exception: `phase-2-sources-sensors` stays local (commit f633a72 holds a personal path); its TDD log hashes do not resolve publicly.
 - Never force-push. Never rewrite history that has been pushed.
-- Everything pushed is public (rule revised by Romain, 2026-12-09). **Forbidden:** personal data and credentials, personal paths (use environment variables such as `KWAVE_PATH`). **Allowed:** simulation parameters, geometry and material properties, including those of Romain's real case (they give the work a concrete context). **Unpublished raw measurements** (hydrophone maps, radiation-force-balance results and anything derived directly from them): only after publication or explicit agreement of Romain. Personal paths and unpublished measurements live in `CLAUDE.local.md` (not tracked).
+- Everything pushed is public (rule revised by Romain, 2026-12-09). **Forbidden:** personal data and credentials, personal paths (use environment variables such as `KWAVE_PATH`). **Allowed:** simulation parameters, geometry and material properties, including those of Romain's real case (they give the work a concrete context). **Unpublished raw measurements** (hydrophone maps, radiation-force-balance results and anything derived directly from them): only after publication or explicit agreement of Romain. Agreement given (Romain, 2026-12-18, Phase 6a review): the radiation-force-balance table (peak-to-peak voltage → acoustic power, `examples/sylgard_absorber/case.py`) and the values derived from it in the repository (operating-point powers, piston velocity amplitude u0, `tests/reference/P6_*.h5`) are public. Personal paths and unpublished measurements live in `CLAUDE.local.md` (not tracked).
 
 ### Skills
 
@@ -127,6 +127,9 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 | Export a benchmark case for k-Wave | `python3 benchmarks/run.py --case <name> --export benchmarks/results/<name>.h5 --steps 300` |
 | k-Wave timing of an exported case | `matlab -batch "addpath(genpath(getenv('KWAVE_PATH'))); cd matlab; bench_as('../benchmarks/results/<name>.h5', [100 300], '../benchmarks/results/kwave_<name>.csv')"` |
 | Same, plus the k-Wave C++ binary (folder of `kspaceFirstOrder-OMP` in `KWAVE_CPP_BIN`) | `matlab -batch "addpath(genpath(getenv('KWAVE_PATH'))); cd matlab; bench_as('../benchmarks/results/<name>.h5', [100 300], '../benchmarks/results/kwave_<name>_cpp.csv', getenv('KWAVE_CPP_BIN'))"` |
+| Export a production case for k-Wave | `python3 -m examples.sylgard_absorber.export --case P20_a2_plan --dx 0.3e-3 --out <inputs>.h5` (options `--record`, `--t-end`, `--preset romain_2026_12`) |
+| k-Wave reference of a production case | `matlab -batch "addpath(genpath(getenv('KWAVE_PATH'))); cd matlab; ref_P6('<inputs>.h5', '../tests/reference/P6_<case>.h5')"` |
+| Grid convergence of the production case | `python3 -m examples.sylgard_absorber.convergence --dx 0.1e-3 0.05e-3` |
 
 (Update this table as soon as a command changes.)
 
