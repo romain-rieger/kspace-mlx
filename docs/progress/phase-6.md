@@ -1,6 +1,6 @@
 # Phase 6a — Production case without experimental data
 
-Status: bilan updated after Romain's decisions of 2026-12-13 (before /ship)
+Status: bilan updated after the /ship review (2026-12-18)
 Branch: `phase-6-production-case`
 
 Phase 6 is split in two (Romain, 2026-12-09): **6a** (this file) needs no measured data; **6b** (source fitted on measured fields, comparison with the hydrophone maps and the balance, uncertainty budget) is planned when the experimental information is available (`docs/private/`, not tracked).
@@ -73,6 +73,7 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 | 2026-12-09 | C-P1 examples/sylgard_absorber/convergence.py --dx 0.1e-3 0.05e-3 (plan, production, mlx) | – | front-face echo: peak +0.28 %, energy +0.49 % (0.02 dB); on-axis p_max (relative to the water maximum): 6.9 % at z = 0.1 mm (cell next to the source plane), 1.1–1.3 % for 10 < z < 80 mm, 3.5 % at 154.6 mm (in front of the sample), 5.3 % at 174.3 mm (near the back face); run time 284–334 s (0.1 mm, 2 runs) and 1672–1835 s (0.05 mm, 3992 × 484, Nt 34 230) | – |
 | 2026-12-09 | L2 per-point ux source (rank 2) at the target size, FFT path vs low-rank path, slope 100–300 steps, 2 interleaved runs | – | FFT path 10.7 / 8.1 ms/step, low-rank 5.5 / 6.3 ms/step | – |
 | 2026-12-09 | B6 rerun (benchmarks/run.py, slope, 2 runs) | – | as_target 6.79 / 7.23 ms/step (26 000 steps: 2.9–3.1 min, peak 452 MiB), as_water 0.72 / 1.45, cart2d 5.09 / 6.71 | – |
+| 2026-12-18 | /ship finding 2: test_rank_check_never_factors_the_whole_signal_matrix (tests/test_low_rank_source.py; rank 1, 8, 9, 200) | SVD of the whole 200 × 2000 matrix | largest SVD 13 × 2000 (≤ 16); rank ≤ 8 exact (1e-12), rank > 8 → None; L1 numpy 1.4e-14, mlx 7.4e-6; 2000 × 26 000: 0.07 s (full rank) / 0.14 s (rank 2) vs 5.0 s full SVD; fast suite 407 passed, validation 94 passed | a0290fa |
 
 ## 3. Decisions taken during the phase
 - **D1 go** (2026-12-09): the DCT/DST prototype gives a full-step speed-up of 1.5–2.2 at the target size (criterion ≥ 1.3); implemented as `radial.RADIAL_DTT` (default), mirrored-FFT path kept behind the switch.
@@ -98,12 +99,14 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 | S4 builder vs Romain's MATLAB inputs (4 geometries + REF20) | check (local) | – | max diff. | 0 (maps, masks, dt, Nt), 1.9e-16 (signal) | 0 / 1e-12 | pass |
 | D2 transforms vs scipy.fft | unit | numpy, mlx | max diff. / max | mlx ≤ 3.3e-7 | 1e-12 / 1e-5 | pass |
 | D3 operators and solver vs mirrored FFT (120 steps) | unit | numpy, mlx | e_inf | 1.6e-14 / 9.1e-6 | 1e-12 / 1e-4 | pass |
-| L1 low-rank source vs FFT path (120 steps) | unit | numpy, mlx | e_inf | 1.2e-14 / 7.4e-6 | 1e-12 / 1e-4 | pass |
+| L1 low-rank source vs FFT path (120 steps) | unit | numpy, mlx | e_inf | 1.4e-14 / 7.4e-6 | 1e-12 / 1e-4 | pass |
+| Rank check cost (/ship finding 2; rank 1, 8, 9, 200) | unit | numpy | largest SVD; factors | 13 rows; exact / None | ≤ 16 rows; 1e-12 | pass |
 | V-P1–V-P3 production case, dx 0.3 mm (REF20, plan, cone; full duration + 130 µs) | validation | numpy, mlx | e_inf | 7.0e-13 / 5.5e-4 | 1e-6 / 1e-3 | pass |
 | V-P4 production step dx 0.1 mm (u_non_staggered off the axis, §3) | validation | mlx | e_inf | ≤ 1.2e-4 (first run, on-axis uy_non_staggered: 1.06e-3) | 1e-3 | pass |
 | C-P1 convergence 0.1 vs 0.05 mm | report | mlx | see TDD log | echo energy +0.49 %; on-axis p_max 1.1–5.3 % (6.9 % next to the source) | none | reported |
 | Earlier validation (C1–C5s, AS1, AS3, F1t, A2) with the DCT/DST path | validation | numpy, mlx | e_inf | AS1/AS3 1.29e-10 / 6.7e-5 | 1e-6 / 1e-3 | 74 passed |
-| Fast suite | unit | numpy, mlx | – | – | – | 403 passed |
+| Fast suite | unit | numpy, mlx | – | – | – | 407 passed |
+| Validation suite (all cases, after the /ship fix) | validation | numpy, mlx | e_inf | – | 1e-6 / 1e-3 | 94 passed |
 
 ### Benchmarks (MacBook Pro M5; ms per step, slope between two step counts)
 
@@ -115,7 +118,11 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 | Production case dx 0.05 mm (3992 × 484, Nt 34 230) | – | 1672–1835 s for 2 runs | – | – |
 
 ### `/ship` review: findings and how they were handled
-- To be run (typed by Romain); the working tree is clean.
+Run on 2026-12-18 (`code-review`, high effort, `origin/main...HEAD`). Two findings:
+1. **Unpublished balance data in the branch** (`examples/sylgard_absorber/case.py` table V → W, the powers in `tests/test_sylgard_case.py` and in this file, u0 in `tests/reference/P6_*.h5`). Romain chose to publish them (2026-12-18, option a). The agreement is to be written into CLAUDE.md "Git and publication" by Romain: the auto-mode classifier refused the edit by Claude. Until then the branch is not pushed.
+2. **Full SVD of the n_points × Nt signal matrix** before every per-point additive source (cost n² Nt, memory n Nt). Fixed: randomised range finder, only an l × Nt matrix (l = k_max + 5) is factorised; commit a0290fa (TDD log).
+
+Conflict with CLAUDE.md: the `/ship` text advises pushing the branch and running `/steward`. Not done: nothing is pushed before Romain approves the bilan (CLAUDE.md, "Git and publication").
 
 ### Deviations from the plan
 - V-P1–V-P3 references regenerated before their first commit (final fields below the float32 floor at the full duration; §3); two test functions added for the 130 µs references.
@@ -134,5 +141,5 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 - 6b (when the experimental answers are in): conversion of the maps to pressure, placement of the measured planes, source fitted on the measured fields (per-point, low-rank path), production runs at dx = 0.05 mm, comparison with the maps and the balance, uncertainty budget.
 
 ### Skills used
-- `matlab -batch` (background shell) for the k-Wave references and timings; MATLAB scratch script for S4; no other skill. `/ship` to be typed by Romain.
+- `matlab -batch` (background shell) for the k-Wave references and timings; MATLAB scratch script for S4; `/ship` (typed by Romain, 2026-12-18), which ran the `code-review` skill (high effort) on the branch.
 
