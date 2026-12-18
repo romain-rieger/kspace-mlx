@@ -71,3 +71,33 @@ def test_low_rank_correction_reproduces_the_fft_path(solver, case, rank3, backen
         worst = max(worst, e)
         assert e < TOL[backend_name], (key, e)
     print(f"low rank {solver.__name__} rank3={rank3} {backend_name}: worst e_inf = {worst:.1e}")
+
+
+def _rank_k(k, n=200, L=2000):
+    rng = np.random.default_rng(k)
+    return rng.standard_normal((n, k)) @ rng.standard_normal((k, L))
+
+
+@pytest.mark.parametrize("rank", [1, 8, 9, 200])
+def test_rank_check_never_factors_the_whole_signal_matrix(rank, monkeypatch):
+    """/ship review of Phase 6a: the rank check must not run an SVD of the n_points x Nt matrix
+    (cost n^2 Nt, memory n Nt): only matrices with at most k_max + 8 rows or columns are
+    factorised. Rank <= k_max: exact factors with orthonormal U; rank > k_max: None."""
+    calls = []
+    svd = np.linalg.svd
+
+    def spy(a, *args, **kwargs):
+        calls.append(np.shape(a))
+        return svd(a, *args, **kwargs)
+
+    monkeypatch.setattr(np.linalg, "svd", spy)
+    s = _rank_k(rank) if rank < 200 else np.random.default_rng(0).standard_normal((200, 2000))
+    f = low_rank_factors(s, k_max=8)
+    assert calls and max(min(c) for c in calls) <= 16, calls
+    if rank <= 8:
+        U, W = f
+        assert U.shape == (200, rank) and W.shape == (rank, 2000)
+        assert np.abs(U.T @ U - np.eye(rank)).max() < 1e-12
+        assert np.abs(U @ W - s).max() / np.abs(s).max() < 1e-12
+    else:
+        assert f is None

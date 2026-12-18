@@ -225,18 +225,41 @@ LOW_RANK_SOURCE_CORRECTION = True
 LOW_RANK_MAX = 8
 
 
-def low_rank_factors(signal, k_max=LOW_RANK_MAX):
+def low_rank_factors(signal, k_max=LOW_RANK_MAX, oversampling=4):
     """(U, W) with ``signal = U @ W`` to rounding, U of K <= ``k_max`` orthonormal columns,
     or None if the numerical rank exceeds ``k_max``. Rank: singular values above
-    max(shape) eps sigma_1 (float64, host)."""
+    max(shape) eps sigma_1 (float64, host).
+
+    The n_points x Nt matrix S is never factorised whole (cost n^2 Nt, memory n Nt):
+    its range is sampled by l = k_max + 1 + ``oversampling`` Gaussian directions,
+    Q = orth(S Omega), and only the l x Nt matrix Q^T S goes through an SVD
+    (randomised range finder, Halko, Martinsson & Tropp, SIAM Rev. 53(2), 2011, §4).
+    If rank(S) <= k_max < l, range(S Omega) = range(S) with probability one and the
+    factors are exact to rounding; a residual check guards the acceptance. Cost O(n Nt l).
+    """
     s = np.asarray(signal, dtype=float)
-    u, sv, vt = np.linalg.svd(s, full_matrices=False)
+    n, length = s.shape
+    l = k_max + 1 + oversampling
+    if min(n, length) <= l:
+        u, sv, vt = np.linalg.svd(s, full_matrices=False)
+    else:
+        omega = np.random.default_rng(0).standard_normal((length, l))
+        q, _ = np.linalg.qr(s @ omega)
+        ub, sv, vt = np.linalg.svd(q.T @ s, full_matrices=False)
+        u = q @ ub
     if sv.size == 0 or sv[0] == 0:
         return None
-    k = int(np.count_nonzero(sv > max(s.shape) * np.finfo(float).eps * sv[0]))
+    tol = max(s.shape) * np.finfo(float).eps
+    k = int(np.count_nonzero(sv > tol * sv[0]))
     if k > k_max:
         return None
-    return u[:, :k], sv[:k, None] * vt[:k]
+    U, W = u[:, :k], sv[:k, None] * vt[:k]
+    # residual ||S - U W||_F, by blocks of columns (no n x Nt temporary)
+    block = max(1, (1 << 22) // max(n, 1))
+    res2 = sum(np.sum((s[:, j:j + block] - U @ W[:, j:j + block]) ** 2) for j in range(0, length, block))
+    if np.sqrt(res2) > tol * np.linalg.norm(s):
+        return None
+    return U, W
 
 
 def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, record, final_region, sensor):
