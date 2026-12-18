@@ -1,6 +1,6 @@
 # Phase 6a — Production case without experimental data
 
-Status: bilan submitted (before /ship)
+Status: bilan updated after Romain's decisions of 2026-12-13 (before /ship)
 Branch: `phase-6-production-case`
 
 Phase 6 is split in two (Romain, 2026-12-09): **6a** (this file) needs no measured data; **6b** (source fitted on measured fields, comparison with the hydrophone maps and the balance, uncertainty budget) is planned when the experimental information is available (`docs/private/`, not tracked).
@@ -119,17 +119,19 @@ All validation tests (C1–C5s, AS1, AS3, F1t, A2) are rerun after D and L.
 
 ### Deviations from the plan
 - V-P1–V-P3 references regenerated before their first commit (final fields below the float32 floor at the full duration; §3); two test functions added for the 130 µs references.
-- V-P4: stopped on the first run; references split after Romain's decision (§3).
+- V-P4: stopped on the first run; references split after Romain's decision (§3, option a), test committed on 2026-12-13.
 - `kmx_h5write` compresses arrays above 1e4 elements (was 1e5), to keep the references below 5 MB.
 
+### Questions settled since the first bilan (Romain, 2026-12-13; details in §3)
+- V-P4: option (a). `u_non_staggered` is recorded off the axis only; two k-Wave single references; test passes (≤ 1.2e-4, tolerance unchanged).
+- Convergence: production runs of 6b use dx = 0.05 mm. No convergence criterion was set; C-P1 stays a report.
+- Piston radius: no change. The mask r ≤ a already keeps N_a = floor(a/Δr) = round(a/Δr − ½), the AS2 choice (formulation §5).
+
 ### Open questions for Romain
-1/ V-P4 (dx 0.1 mm, 17 115 steps): `uy_non_staggered` fails at 1.06e-3 (tolerance 1e-3), only at the sensor points on the axis. There u_r = 0 physically; the recorded value (≈ 16 % of the maximum of that output) comes from k-Wave's periodic half-cell shift along r, and two float32 codes of k-Wave (MATLAB single and C++) differ by 1.13e-3 on it. Options: (a) record `u_non_staggered` off the axis only in this reference (regeneration of an uncommitted reference); (b) keep the reference and exclude `uy_non_staggered` on r = 0 from the metric; (c) a tolerance for long runs of that output; (d) leave V-P4 out (dx 0.3 mm cases cover every output).
-2/ Convergence: no criterion was set. Echo energy converges to 0.5 % at dx = 0.1 mm; the on-axis peak pressure near the sample faces differs by 3.5–5.3 % between 0.1 and 0.05 mm. Is dx = 0.1 mm acceptable for 6b, or should production runs use 0.05 mm (about 15 min per run with kspace-mlx)?
-3/ The piston keeps the rule r ≤ R_tx of the MATLAB scripts (effective radius (N + ½) Δr: 14.25 mm at 0.1 mm, 14.275 mm at 0.05 mm, nominal 14.2875 mm). Should the builder use N = round(a/Δr − ½) (formulation §5, AS2) for the production runs?
-4/ Reminder: hydrophone calibration, origin of z and alignment of the scans, meaning of "CP", acquisition chain, open points of the balance (request sent to the experimenters).
+1/ Experimental data needed for 6b (request sent to the experimenters on 2026-12-09): individual hydrophone calibration at 1 MHz and the V → Pa conversion of the bench workbook; origin of z and alignment of the scans; meaning of "CP"; acquisition chain; open points of the balance; absorber geometry to simulate.
 
 ### Proposed next phase
-- 6b (when the experimental answers are in): conversion of the maps to pressure, placement of the measured planes, source fitted on the measured fields (per-point, low-rank path), comparison with the maps and the balance, uncertainty budget.
+- 6b (when the experimental answers are in): conversion of the maps to pressure, placement of the measured planes, source fitted on the measured fields (per-point, low-rank path), production runs at dx = 0.05 mm, comparison with the maps and the balance, uncertainty budget.
 
 ### Skills used
 - `matlab -batch` (background shell) for the k-Wave references and timings; MATLAB scratch script for S4; no other skill. `/ship` to be typed by Romain.
