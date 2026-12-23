@@ -30,6 +30,7 @@ def test_matches_kwave(backend_name, case):
     assert not bad, bad
 
 
+@pytest.mark.validation
 def test_nonlinearity_is_visible_in_the_references():
     """The comparison is only meaningful if the linear solution differs well above the tolerance."""
     ref = load("C6_lossless")

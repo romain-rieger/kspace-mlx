@@ -56,3 +56,18 @@ def test_a6_fubini(backend):
     err = np.abs(amp - th).max(axis=1)
     print(f"A6 {backend}: max error of harmonics 1-3: {err[0]:.2e}, {err[1]:.2e}, {err[2]:.2e}")
     assert err.max() < 2e-2
+
+
+def test_review_dirichlet_pressure_with_bona():
+    """Review (Phase 7): a Dirichlet source imposes the density s / c0^2, so that the nonlinear
+    equation of state adds (B/2A) s^2 / (rho0 c0^2) to s (as in k-Wave; zero on a free surface)."""
+    kgrid = KGrid(32, 1e-4, 32, 1e-4)
+    kgrid.set_time(1, 1e-8)
+    mask = np.zeros((32, 32), dtype=bool)
+    mask[10, 10] = True
+    s = 2e6
+    p = kspace_first_order_2d(kgrid, {"sound_speed": C0, "density": RHO0, "BonA": 7.0},
+                              {"p_mask": mask, "p": np.full((1, 1), s), "p_mode": "dirichlet"},
+                              {"mask": mask}, pml_size=4)["p"]
+    # rho_x = rho_y = s / (2 c0^2) is written into both split densities: their sum is s / c0^2
+    np.testing.assert_allclose(p[0, 0], s + 7.0 / 2 * s**2 / (RHO0 * C0**2), rtol=1e-12)

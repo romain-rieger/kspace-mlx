@@ -1,9 +1,8 @@
 """2D Cartesian k-space pseudospectral solver, equivalent to k-Wave's ``kspaceFirstOrder2D``.
 
-Scope (Phases 1-3): linear media, homogeneous or heterogeneous (``sound_speed``,
-``density``, ``alpha_coeff`` maps), lossless or with Stokes absorption
-(``alpha_mode='stokes'``, docs/formulation.md §6.1); initial pressure ``p0`` or
-time-varying pressure / velocity sources (§4); all the sensor outputs of §4.
+Scope: homogeneous or heterogeneous media (``sound_speed``, ``density``,
+``alpha_coeff``, ``BonA`` maps), lossless, with Stokes (§6.1) or power-law (§6.2)
+absorption, linear or nonlinear (§7); initial pressure ``p0`` or time-varying pressure / velocity sources (§4); all the sensor outputs of §4.
 
 Scheme (``docs/formulation.md`` §2-§4; Treeby & Cox, J. Biomed. Opt. 15(2)
 2010; Tabei, Mast & Waag, JASA 111(1) 2002). Pressure and density at integer
@@ -14,6 +13,8 @@ time steps, particle velocity at half steps, velocity on grids staggered by
     rho_x = pml_x  (pml_x  rho_x - dt rho0 F^-1{ i kx e^{-i kx dx/2} kappa F u_x })
     (same along y)
     p = c0^2 (rho_x + rho_y [+ tau rho0 (dux/dx + duy/dy)])   (Stokes, tau = -2 alpha0 c0)
+
+Power-law absorption (§6.2) and nonlinearity (§7) add their terms to the last two lines.
 
 with rho0_sgx, rho0_sgy the density on the staggered grids (§1), ``kappa =
 sinc(c_ref |k| dt / 2)`` with c_ref = max(c0) by default, and ``pml'`` the PML
@@ -147,8 +148,8 @@ def check_inputs(kgrid, medium, source, sensor):
         p_mask = None if p_mask is None else np.asarray(p_mask, dtype=bool)
         if p_mask is not None and p_mask.shape == alpha.shape and np.any(alpha[p_mask] > 0):
             warnings.warn(
-                "Dirichlet pressure source on cells with alpha_coeff > 0: the Stokes term c0^2 tau rho0 div u "
-                "is added to the imposed pressure there (as in k-Wave); set alpha_coeff = 0 on a free surface "
+                "Dirichlet pressure source on cells with alpha_coeff > 0: the absorption term of the equation "
+                "of state is added to the imposed pressure there (as in k-Wave); set alpha_coeff = 0 on a free surface "
                 "(docs/formulation.md §4)", UserWarning, stacklevel=3)
 
     user_shape = (kgrid.Nx, kgrid.Ny)

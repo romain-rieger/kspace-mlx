@@ -146,6 +146,13 @@ def _absorption(medium, shape):
     if alpha is None and power is None:
         if mode == "stokes":
             raise ValueError("medium.alpha_coeff must be defined with medium.alpha_mode = 'stokes'")
+        if mode is not None or sign is not None or filt is not None:
+            warnings.warn(
+                "medium.alpha_mode / alpha_sign / alpha_filter are ignored: no absorption "
+                "(alpha_coeff and alpha_power are not given), as in k-Wave",
+                UserWarning,
+                stacklevel=3,
+            )
         return {}
     if alpha is None:
         raise ValueError("medium.alpha_coeff must be defined with medium.alpha_power")

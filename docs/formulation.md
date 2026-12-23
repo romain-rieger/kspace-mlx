@@ -10,7 +10,7 @@ Coupled first-order equations solved by k-Wave (Treeby et al., JASA 2012):
 - Mass (split into Cartesian components ρ_ξ, ξ ∈ {x, y}): ∂ρ_ξ/∂t = −ρ0 ∂u_ξ/∂ξ  (linear form: no convective term u·∇ρ0 in the linear solver of k-Wave; settled by C4, e_inf ≤ 2.1e-13 vs k-Wave double)
 - Equation of state: p = c0² ( ρ + d·∇ρ0 + (B/2A) ρ²/ρ0 − L ρ ),  with ρ = Σ_ξ ρ_ξ
 
-Phases 1–3 use the linear case: p = c0² Σ_ξ ρ_ξ, plus the Stokes term of §6.1.
+Without `BonA` the equations are linear: p = c0² Σ_ξ ρ_ξ, plus the absorption terms of §6 (Stokes or power law); the nonlinear terms are in §7.
 
 **Heterogeneous media** (settled, Phase 3, validations C4, C4b, C4c vs k-Wave 1.4.1):
 - c0, ρ0 and `alpha_coeff` may be maps on the grid. The k-space operator uses c_ref = max(c0) unless `sound_speed_ref` is given; the PML also uses c_ref.
@@ -35,7 +35,7 @@ Time stepping (pressure at integer steps n, velocity at half steps n ± 1/2):
 2. u_ξ^{n+1/2} = u_ξ^{n−1/2} − (Δt/ρ0^{(ξ)}) ∂p/∂ξ |ⁿ    (ρ0^{(ξ)}: density interpolated on the staggered grid along ξ)
 3. ∂u_ξ/∂ξ |^{n+1/2} = F⁻¹{ i k_ξ e^{−i k_ξ Δξ/2} κ F{u_ξ^{n+1/2}} }
 4. ρ_ξ^{n+1} = ρ_ξⁿ − Δt ρ0 ∂u_ξ/∂ξ |^{n+1/2}
-5. p^{n+1} = c0² Σ_ξ ρ_ξ^{n+1}   (+ Stokes absorption in Phase 3, power-law absorption and nonlinear terms in Phase 7)
+5. p^{n+1} = c0² Σ_ξ ρ_ξ^{n+1}   (+ absorption terms, §6, and nonlinear terms, §7)
 
 Implementation notes:
 - Settled (Phase 1): operators are stored in FFT order (`numpy.fft.fftfreq` order = `ifftshift` of k-Wave's `kx_vec`); the solver precomputes the 2D products `i k_x e^{±i k_x dx/2} κ` (and along y). k-Wave builds them in double and casts them with `DataCast`; kspace-mlx builds them in float64 on the host and casts them to the backend dtype (tests T4–T6, `tests/test_operators.py`).

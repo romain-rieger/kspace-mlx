@@ -38,7 +38,7 @@ The same algorithm runs on both backends (`kspace_mlx/backend.py`), so a differe
 
 | Step | k-Wave | kspace-mlx |
 |---|---|---|
-| Simulation script | MATLAB | Python (or MATLAB calling Python, planned) |
+| Simulation script | MATLAB | Python (or MATLAB calling Python) |
 | Solver | `kspaceFirstOrder2D` (MATLAB) | `kspace_first_order_2d` (Python) |
 | Array library | MATLAB arrays, FFTW | numpy (CPU) or MLX (GPU) |
 | Hardware | CPU; NVIDIA GPU | CPU; Apple GPU (Metal) |
@@ -48,4 +48,4 @@ User-facing objects keep k-Wave's names (`kgrid`, `medium.sound_speed`, `source.
 
 ## Calling kspace-mlx from MATLAB
 
-MATLAB can load a Python environment (`pyenv`) and call a Python package (`py.kspace_mlx…`). A MATLAB script could then keep building the grid, the medium and the transducer, and hand the time loop to kspace-mlx. This route is not implemented nor tested yet; it is planned for the release phase (Phase 7). Converting arrays between MATLAB and Python happens once before and once after the simulation, not at every time step.
+MATLAB can load a Python environment (`pyenv`) and call a Python package (`py.kspace_mlx…`). A MATLAB script could then keep building the grid, the medium and the transducer, and hand the time loop to kspace-mlx. Example, run on MATLAB R2026a: `examples/matlab_pyenv.m`. Converting arrays between MATLAB and Python happens once before and once after the simulation, not at every time step.

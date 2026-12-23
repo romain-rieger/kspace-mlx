@@ -11,7 +11,7 @@ Version 0.1.0. The API may still change.
 | Initial pressure; pressure and velocity sources (additive, Dirichlet) | yes | yes |
 | Heterogeneous sound speed and density; split-field PML | yes | yes |
 | Stokes absorption (y = 2) | yes | yes |
-| Power-law absorption (0 ≤ y < 3) | yes | no (as in `kspaceFirstOrderAS`) |
+| Power-law absorption (0 ≤ y < 3; y = 1 only with `alpha_mode = 'no_dispersion'`) | yes | no (as in `kspaceFirstOrderAS`) |
 | Nonlinearity (`medium.BonA`) | yes | yes |
 
 Not implemented: 1D and 3D, elastic waves, image reconstruction.

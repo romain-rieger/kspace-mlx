@@ -92,3 +92,23 @@ def test_a5_attenuation_and_dispersion(y, alpha_db, backend):
     print(f"A5 y={y} {backend}: attenuation {err_a:.2e}, speed {err_c:.2e}")
     assert err_a < 2e-2
     assert err_c < 1e-3
+
+
+@pytest.mark.parametrize("change", [{"alpha_sign": [1, -1]}, {"alpha_mode": "no_dispersion"},
+                                    {"alpha_filter": np.ones(SHAPE)}])
+def test_review_absorption_option_without_absorption_warns(change):
+    """Review (Phase 7): k-Wave ignores these fields without alpha_coeff / alpha_power; say so."""
+    with pytest.warns(UserWarning, match="no absorption"):
+        m = prepare_medium({"sound_speed": C0, "density": RHO0, **change}, SHAPE)
+    assert m.tau is None
+
+
+def test_review_dirichlet_warning_names_the_absorption_term():
+    """Review (Phase 7): the warning holds for both absorption models."""
+    kgrid = KGrid(32, 1e-4, 32, 1e-4)
+    kgrid.set_time(2, 1e-8)
+    mask = np.zeros((32, 32), dtype=bool)
+    mask[10, 10] = True
+    with pytest.warns(UserWarning, match="absorption term"):
+        kspace_first_order_2d(kgrid, BASE, {"p_mask": mask, "p": np.ones((1, 2)), "p_mode": "dirichlet"},
+                              {"mask": mask}, pml_size=4)
