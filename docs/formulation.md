@@ -10,7 +10,7 @@ Coupled first-order equations solved by k-Wave (Treeby et al., JASA 2012):
 - Mass (split into Cartesian components ρ_ξ, ξ ∈ {x, y}): ∂ρ_ξ/∂t = −ρ0 ∂u_ξ/∂ξ  (linear form: no convective term u·∇ρ0 in the linear solver of k-Wave; settled by C4, e_inf ≤ 2.1e-13 vs k-Wave double)
 - Equation of state: p = c0² ( ρ + d·∇ρ0 + (B/2A) ρ²/ρ0 − L ρ ),  with ρ = Σ_ξ ρ_ξ
 
-Phases 1–3 use the linear case: p = c0² Σ_ξ ρ_ξ, plus the Stokes term of §6.1.
+Without `BonA` the equations are linear: p = c0² Σ_ξ ρ_ξ, plus the absorption terms of §6 (Stokes or power law); the nonlinear terms are in §7.
 
 **Heterogeneous media** (settled, Phase 3, validations C4, C4b, C4c vs k-Wave 1.4.1):
 - c0, ρ0 and `alpha_coeff` may be maps on the grid. The k-space operator uses c_ref = max(c0) unless `sound_speed_ref` is given; the PML also uses c_ref.
@@ -35,7 +35,7 @@ Time stepping (pressure at integer steps n, velocity at half steps n ± 1/2):
 2. u_ξ^{n+1/2} = u_ξ^{n−1/2} − (Δt/ρ0^{(ξ)}) ∂p/∂ξ |ⁿ    (ρ0^{(ξ)}: density interpolated on the staggered grid along ξ)
 3. ∂u_ξ/∂ξ |^{n+1/2} = F⁻¹{ i k_ξ e^{−i k_ξ Δξ/2} κ F{u_ξ^{n+1/2}} }
 4. ρ_ξ^{n+1} = ρ_ξⁿ − Δt ρ0 ∂u_ξ/∂ξ |^{n+1/2}
-5. p^{n+1} = c0² Σ_ξ ρ_ξ^{n+1}   (+ Stokes absorption in Phase 3, power-law absorption and nonlinear terms in Phase 7)
+5. p^{n+1} = c0² Σ_ξ ρ_ξ^{n+1}   (+ absorption terms, §6, and nonlinear terms, §7)
 
 Implementation notes:
 - Settled (Phase 1): operators are stored in FFT order (`numpy.fft.fftfreq` order = `ifftshift` of k-Wave's `kx_vec`); the solver precomputes the 2D products `i k_x e^{±i k_x dx/2} κ` (and along y). k-Wave builds them in double and casts them with `DataCast`; kspace-mlx builds them in float64 on the host and casts them to the backend dtype (tests T4–T6, `tests/test_operators.py`).
@@ -86,7 +86,7 @@ The float32 scheme error vs the exact solution grows roughly linearly with the n
 
 ## 5. Axisymmetric case (Phase 4)
 
-Settled in Phase 4 (`docs/progress/phase-4.md`). Implementation: `kspace_mlx/radial.py`, `kspace_mlx/solver_as.py`. Conventions read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `getPML.m`), not transcribed; equations from Treeby, Wise & Cox, JASA 148(4) 2020.
+Settled in Phase 4 (`docs/progress/phase-4.md`). Implementation: `kspace_mlx/radial.py`, `kspace_mlx/solver_as.py`. Conventions read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `getPML.m`), not transcribed; equations from Treeby et al., JASA 148(4) 2020.
 
 **Coordinates.** x is axial (first array axis), y = r ≥ 0 is radial (second axis), with the axis on the first column: r_j = j Δr, j = 0 … Ny−1. The staggered radial velocity u_r lives at r_j + Δr/2.
 
@@ -135,11 +135,27 @@ with ∇·u = Σ_ξ ∂u_ξ/∂ξ the divergence already computed for the mass e
 
 i.e. k = (2/(c0 Δt)) arcsin( sin(ωΔt/2) / √A ). Measured attenuation and phase speed match this relation to 2e-5 and 1e-6 (test H4, both backends). The relative deviation of the phase speed from the continuous model is about α c0 Δt/2 (2.3e-4 at 2 dB/(MHz² cm), 1 MHz, CFL 0.2); for the target case it is about 5e-4, i.e. 0.04 rad of phase over 15 mm of sample. k-Wave has the same scheme (C5s, e_inf ≤ 1.6e-13 vs double).
 
-### 6.2 Power-law absorption (Phase 7)
+### 6.2 Power-law absorption (Phase 7, 2D only)
 
-Power-law absorption α = α0 ω^y through fractional Laplacian operators (Treeby & Cox, JASA 2010):
+Power-law absorption α = α0 ω^y through fractional Laplacian operators (Treeby & Cox, JASA 127(5), 2010), local in time:
 
-  L = τ ∂/∂t (−∇²)^{y/2 − 1} + η (−∇²)^{(y+1)/2 − 1},
-  τ = −2 α0 c0^{y−1},  η = 2 α0 c0^{y} tan(π y / 2),
+  p = c0² ( ρ + τ F⁻¹{k^{y−2} F{ρ0 ∇·u}} − η F⁻¹{k^{y−1} F{ρ}} ),
+  τ = −2 α0 c0^{y−1},  η = 2 α0 c0^{y} tan(π y / 2),  k^{(·)} = 0 where infinite (k = 0),
 
-applied in k-space as k^{y−2} and k^{y−1} multipliers, with the time derivative of ρ replaced by −ρ0 ∇·u. Not defined for y = 1 (tan(π/2)); k-Wave raises an error or uses a special treatment **[verify]**. Unit conversion: α0 [dB/(MHz^y cm)] → [Np/((rad/s)^y m)].
+with α0 [dB/(MHz^y cm)] converted to Np/((rad/s)^y m) (conventions read in k-Wave 1.4.1, `kspaceFirstOrder_createAbsorptionVariables.m`). Selected by `alpha_coeff` / `alpha_power` without `alpha_mode = 'stokes'`; 0 ≤ y < 3, scalar; y = 1 only with `alpha_mode = 'no_dispersion'` (η = 0). `no_absorption` sets τ = 0; `alpha_sign` changes the signs of τ, η; `alpha_filter` (centred k-space filter) multiplies both operators.
+
+**Dispersion relation of the model.** For a plane wave e^{i(kx − ωt)}:
+
+  ω² = c0² k² (1 + i ω τ k^{y−2} − η k^{y−1}).
+
+α = Im k follows α0 ω^y, and the phase speed follows the Kramers-Kronig law 1/c = 1/c0 + α0 tan(πy/2) ω^{y−1}, to first order in α0 c0 ω^{y−1} only: at α0 = 2 dB/(MHz^{1.5} cm), c0 = 1500 m/s, α is 2.3 % below α0 ω^y at 2 MHz. Tests A5 compare the solver with this relation.
+
+## 7. Nonlinearity (Phase 7)
+
+Selected by the presence of `medium.BonA` (also `BonA` = 0, which keeps the convective term), as in k-Wave 1.4.1; 2D and axisymmetric (Treeby et al., JASA 131(6), 2012; Treeby et al., JASA 148(4), 2020). With ρ = Σ_ξ ρ_ξ:
+
+- mass: ρ_ξ^{n+1} = pml (pml ρ_ξ^n − Δt (2ρ^n + ρ0) ∂u_ξ/∂ξ);
+- equation of state: p = c0² ( ρ + (B/2A) ρ²/ρ0 + absorption terms of §6 ).
+
+The absorption terms keep ρ0 ∇·u. Momentum equation and sources are unchanged. Validation: A6 (Fubini solution before the shock, harmonics 1–3 to 1.2e-4 of the source amplitude), V-C6 and V-C6as vs k-Wave.
+

@@ -1,0 +1,68 @@
+cff-version: 1.2.0
+message: "If you use kspace-mlx, please cite it and the k-Wave papers listed in the references."
+title: "kspace-mlx: k-space pseudospectral acoustic solver on Apple Silicon"
+type: software
+authors:
+  - family-names: Rieger
+    given-names: Romain
+version: 0.1.0
+license: MIT
+repository-code: "https://gitlab.pmcs2i.ec-lyon.fr/rrieger/kspace-mlx"
+keywords:
+  - acoustics
+  - ultrasound
+  - k-space pseudospectral method
+  - k-Wave
+  - MLX
+references:
+  - type: article
+    title: "k-Wave: MATLAB toolbox for the simulation and reconstruction of photoacoustic wave fields"
+    authors:
+      - {family-names: Treeby, given-names: "Bradley E."}
+      - {family-names: Cox, given-names: "B. T."}
+    journal: "Journal of Biomedical Optics"
+    year: 2010
+    volume: 15
+    issue: "2"
+    start: "021314"
+    doi: "10.1117/1.3360308"
+  - type: article
+    title: "Modeling power law absorption and dispersion for acoustic propagation using the fractional Laplacian"
+    authors:
+      - {family-names: Treeby, given-names: "Bradley E."}
+      - {family-names: Cox, given-names: "B. T."}
+    journal: "The Journal of the Acoustical Society of America"
+    year: 2010
+    volume: 127
+    issue: "5"
+    start: 2741
+    end: 2748
+    doi: "10.1121/1.3377056"
+  - type: article
+    title: "Nonlinear ultrasound simulation in an axisymmetric coordinate system using a k-space pseudospectral method"
+    authors:
+      - {family-names: Treeby, given-names: "Bradley E."}
+      - {family-names: Wise, given-names: "Elliott S."}
+      - {family-names: Kuklis, given-names: Filip}
+      - {family-names: Jaros, given-names: Jiri}
+      - {family-names: Cox, given-names: "B. T."}
+    journal: "The Journal of the Acoustical Society of America"
+    year: 2020
+    volume: 148
+    issue: "4"
+    start: 2288
+    doi: "10.1121/10.0002177"
+  - type: article
+    title: "Modeling nonlinear ultrasound propagation in heterogeneous media with power law absorption using a k-space pseudospectral method"
+    authors:
+      - {family-names: Treeby, given-names: "Bradley E."}
+      - {family-names: Jaros, given-names: Jiri}
+      - {family-names: Rendell, given-names: "Alistair P."}
+      - {family-names: Cox, given-names: "B. T."}
+    journal: "The Journal of the Acoustical Society of America"
+    year: 2012
+    volume: 131
+    issue: "6"
+    start: 4324
+    end: 4336
+    doi: "10.1121/1.4712021"

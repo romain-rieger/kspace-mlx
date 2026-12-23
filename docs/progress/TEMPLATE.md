@@ -1,6 +1,6 @@
 # Phase <n> — <title>
 
-Status: plan written | in progress | /ship review done | bilan submitted | bilan approved (<date>) | pushed
+Status: plan written | in progress | review done | bilan submitted | bilan approved (<date>) | pushed
 Branch: `phase-<n>-<slug>`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -47,7 +47,7 @@ Branch: `phase-<n>-<slug>`
 ### Benchmarks
 - …
 
-### `/ship` review: findings and how they were handled
+### `/code-review`: findings and how they were handled
 - …
 
 ### Deviations from the plan

@@ -1,6 +1,6 @@
 """Axisymmetric k-space pseudospectral solver, equivalent to k-Wave's ``kspaceFirstOrderAS``.
 
-``docs/formulation.md`` §5; Treeby, Wise & Cox, JASA 148(4) 2020; k-Wave 1.4.1
+``docs/formulation.md`` §5; Treeby et al., JASA 148(4) 2020; k-Wave 1.4.1
 (``RadialSymmetry = 'WSWA-FFT'``, its default).
 
 Coordinates follow k-Wave: the first array axis is x (axial), the second is
@@ -14,7 +14,7 @@ is on the outer side only; with ``pml_inside=False`` the grid is enlarged by
 All Phase 2-3 features are available, with k-Wave's names and conventions:
 ``p0``; ``p`` / ``ux`` / ``uy`` sources in all modes; heterogeneous
 ``sound_speed``, ``density``, ``alpha_coeff``; Stokes absorption, selected by
-any ``alpha_coeff`` (as in ``kspaceFirstOrderAS``); all sensor outputs
+any ``alpha_coeff`` (as in ``kspaceFirstOrderAS``); nonlinearity (``BonA``, §7); all sensor outputs
 (``uy`` is the radial velocity u_r; ``u_non_staggered`` uses the periodic
 half-cell shift along r, as k-Wave does).
 """

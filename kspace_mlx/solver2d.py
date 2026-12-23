@@ -1,9 +1,8 @@
 """2D Cartesian k-space pseudospectral solver, equivalent to k-Wave's ``kspaceFirstOrder2D``.
 
-Scope (Phases 1-3): linear media, homogeneous or heterogeneous (``sound_speed``,
-``density``, ``alpha_coeff`` maps), lossless or with Stokes absorption
-(``alpha_mode='stokes'``, docs/formulation.md §6.1); initial pressure ``p0`` or
-time-varying pressure / velocity sources (§4); all the sensor outputs of §4.
+Scope: homogeneous or heterogeneous media (``sound_speed``, ``density``,
+``alpha_coeff``, ``BonA`` maps), lossless, with Stokes (§6.1) or power-law (§6.2)
+absorption, linear or nonlinear (§7); initial pressure ``p0`` or time-varying pressure / velocity sources (§4); all the sensor outputs of §4.
 
 Scheme (``docs/formulation.md`` §2-§4; Treeby & Cox, J. Biomed. Opt. 15(2)
 2010; Tabei, Mast & Waag, JASA 111(1) 2002). Pressure and density at integer
@@ -14,6 +13,8 @@ time steps, particle velocity at half steps, velocity on grids staggered by
     rho_x = pml_x  (pml_x  rho_x - dt rho0 F^-1{ i kx e^{-i kx dx/2} kappa F u_x })
     (same along y)
     p = c0^2 (rho_x + rho_y [+ tau rho0 (dux/dx + duy/dy)])   (Stokes, tau = -2 alpha0 c0)
+
+Power-law absorption (§6.2) and nonlinearity (§7) add their terms to the last two lines.
 
 with rho0_sgx, rho0_sgy the density on the staggered grids (§1), ``kappa =
 sinc(c_ref |k| dt / 2)`` with c_ref = max(c0) by default, and ``pml'`` the PML
@@ -59,13 +60,14 @@ def kspace_first_order_2d(
 
     * ``kgrid``: :class:`~kspace_mlx.grid.KGrid` with ``dt`` and ``Nt`` set;
     * ``medium``: ``sound_speed`` [m/s] and ``density`` [kg/m^3], scalars or
-      ``(Nx, Ny)`` maps (docs/formulation.md §1); optional ``alpha_coeff``
-      [dB/(MHz^2 cm)], scalar or map, with ``alpha_mode = 'stokes'`` (Stokes
-      absorption, §6.1; ``alpha_power`` other than 2 is ignored with a
+      ``(Nx, Ny)`` maps (docs/formulation.md §1); optional absorption
+      ``alpha_coeff`` [dB/(MHz^y cm)], scalar or map, with ``alpha_power`` = y:
+      power law (§6.2; ``alpha_mode`` = ``'no_absorption'`` / ``'no_dispersion'``,
+      ``alpha_sign``, ``alpha_filter``), or Stokes absorption (y = 2, §6.1) with
+      ``alpha_mode = 'stokes'`` (``alpha_power`` other than 2 is ignored with a
       warning); optional ``sound_speed_ref``: a value [m/s] or ``'max'``
       (default), ``'min'``, ``'mean'`` of ``sound_speed``, as in k-Wave.
-      ``BonA``, ``alpha_sign`` and power-law absorption raise
-      ``NotImplementedError`` (Phase 7);
+      ``BonA``: its presence selects the nonlinear equations (§7), as in k-Wave;
     * ``source`` (§4, :mod:`kspace_mlx.source`): ``p0`` [Pa], array of shape
       ``(Nx, Ny)``; and/or time-varying sources ``p_mask``, ``p`` [Pa],
       ``p_mode`` and ``u_mask``, ``ux``, ``uy`` [m/s], ``u_mode`` (modes
@@ -146,8 +148,8 @@ def check_inputs(kgrid, medium, source, sensor):
         p_mask = None if p_mask is None else np.asarray(p_mask, dtype=bool)
         if p_mask is not None and p_mask.shape == alpha.shape and np.any(alpha[p_mask] > 0):
             warnings.warn(
-                "Dirichlet pressure source on cells with alpha_coeff > 0: the Stokes term c0^2 tau rho0 div u "
-                "is added to the imposed pressure there (as in k-Wave); set alpha_coeff = 0 on a free surface "
+                "Dirichlet pressure source on cells with alpha_coeff > 0: the absorption term of the equation "
+                "of state is added to the imposed pressure there (as in k-Wave); set alpha_coeff = 0 on a free surface "
                 "(docs/formulation.md §4)", UserWarning, stacklevel=3)
 
     user_shape = (kgrid.Nx, kgrid.Ny)
@@ -206,6 +208,22 @@ class CartesianOperators:
     def correct(self, mat, field):
         be = self.be
         return self.xp.real(be.ifftn(self._src_kappa * be.fftn(mat, (0, 1)), (0, 1)))
+
+
+def fractional_laplacians(grid, y, alpha_filter=None):
+    """k^(y-2) and k^(y-1) in FFT order, infinite values (k = 0) set to 0 (docs/formulation.md §6.2).
+
+    ``alpha_filter``: centred k-space filter multiplying both (k-Wave ``medium.alpha_filter``).
+    """
+    out = []
+    for exponent in (y - 2, y - 1):
+        with np.errstate(divide="ignore"):
+            m = np.power(np.asarray(grid.k, dtype=float), exponent)
+        m[np.isinf(m)] = 0
+        if alpha_filter is not None:
+            m = m * alpha_filter
+        out.append(np.fft.ifftshift(m))
+    return out
 
 
 # Phase 5 (docs/progress/phase-5.md, B2-B3): the source-free parts of the time step
@@ -282,8 +300,16 @@ def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, r
     rho0 = dev(med.rho0)
     rho0_sgx, rho0_sgy = dev(staggered_density(med.rho0, 0)), dev(staggered_density(med.rho0, 1))
     c0_sq = dev(np.asarray(med.c0) ** 2)
-    # Stokes absorption (docs/formulation.md §6.1): p = c0^2 (rho + tau rho0 div u)
-    tau_rho0 = None if med.tau is None else dev(med.tau * np.asarray(med.rho0))
+    bona = None if med.BonA is None else dev(med.BonA)
+    # Absorption (docs/formulation.md §6): Stokes, local, or power law with the
+    # fractional Laplacians k^(y-2), k^(y-1) applied in k-space.
+    tau = tau_rho0 = None
+    if med.tau is not None:
+        if med.stokes:
+            tau = tau_rho0 = dev(med.tau * np.asarray(med.rho0))
+        else:
+            tau, eta = dev(med.tau), dev(med.eta)
+            nabla1, nabla2 = (be.asarray(m) for m in fractional_laplacians(grid, med.alpha_power, med.alpha_filter))
 
     # Time-varying sources: scaled on the host (float64), then cast.
     src_in = {k: _get(source, k, None) for k in ("p", "p_mode", "ux", "uy", "u_mode")}
@@ -355,13 +381,22 @@ def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, r
 
     def _update_rho(u_x, u_y, rho_x, rho_y):
         dux_dx, duy_dy = ops.div_u(u_x, u_y)
-        return (pml_x * (pml_x * rho_x - (dt * rho0) * dux_dx),
-                pml_y * (pml_y * rho_y - (dt * rho0) * duy_dy), dux_dx, duy_dy)
+        # nonlinear mass conservation (§7): rho0 -> 2 rho + rho0, rho of the previous step
+        mass = rho0 if bona is None else 2 * (rho_x + rho_y) + rho0
+        return (pml_x * (pml_x * rho_x - (dt * mass) * dux_dx),
+                pml_y * (pml_y * rho_y - (dt * mass) * duy_dy), dux_dx, duy_dy)
 
     def _pressure(rho_x, rho_y, dux_dx, duy_dy):
-        if tau_rho0 is None:
-            return c0_sq * (rho_x + rho_y)
-        return c0_sq * (rho_x + rho_y + tau_rho0 * (dux_dx + duy_dy))
+        rho = rho_x + rho_y
+        total = rho if bona is None else rho + bona * rho * rho / (2 * rho0)  # §7
+        if tau is None:
+            return c0_sq * total
+        if med.stokes:
+            return c0_sq * (total + tau_rho0 * (dux_dx + duy_dy))
+        return c0_sq * (total + tau * _spectral(nabla1, rho0 * (dux_dx + duy_dy)) - eta * _spectral(nabla2, rho))
+
+    def _spectral(multiplier, f):
+        return xp.real(be.ifftn(multiplier * be.fftn(f, (0, 1)), (0, 1)))
 
     if COMPILE_STEP:
         _update_u, _update_rho, _pressure = be.compile(_update_u), be.compile(_update_rho), be.compile(_pressure)
