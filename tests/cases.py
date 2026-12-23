@@ -14,7 +14,8 @@ from kspace_mlx.solver_as import kspace_first_order_as
 
 REFERENCE_DIR = Path(__file__).parent / "reference"
 SOURCE_FIELDS = ("p0", "p_mask", "p", "p_mode", "u_mask", "ux", "uy", "u_mode")
-MEDIUM_FIELDS = ("sound_speed", "density", "alpha_coeff", "alpha_mode", "alpha_power", "sound_speed_ref")
+MEDIUM_FIELDS = ("sound_speed", "density", "alpha_coeff", "alpha_mode", "alpha_power", "alpha_sign", "alpha_filter",
+                 "sound_speed_ref", "BonA")
 
 
 def load(case):

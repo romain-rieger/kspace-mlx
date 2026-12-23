@@ -59,9 +59,11 @@ def kspace_first_order_2d(
 
     * ``kgrid``: :class:`~kspace_mlx.grid.KGrid` with ``dt`` and ``Nt`` set;
     * ``medium``: ``sound_speed`` [m/s] and ``density`` [kg/m^3], scalars or
-      ``(Nx, Ny)`` maps (docs/formulation.md §1); optional ``alpha_coeff``
-      [dB/(MHz^2 cm)], scalar or map, with ``alpha_mode = 'stokes'`` (Stokes
-      absorption, §6.1; ``alpha_power`` other than 2 is ignored with a
+      ``(Nx, Ny)`` maps (docs/formulation.md §1); optional absorption
+      ``alpha_coeff`` [dB/(MHz^y cm)], scalar or map, with ``alpha_power`` = y:
+      power law (§6.2; ``alpha_mode`` = ``'no_absorption'`` / ``'no_dispersion'``,
+      ``alpha_sign``, ``alpha_filter``), or Stokes absorption (y = 2, §6.1) with
+      ``alpha_mode = 'stokes'`` (``alpha_power`` other than 2 is ignored with a
       warning); optional ``sound_speed_ref``: a value [m/s] or ``'max'``
       (default), ``'min'``, ``'mean'`` of ``sound_speed``, as in k-Wave.
       ``BonA`` raises
