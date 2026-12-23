@@ -1,6 +1,6 @@
 """Radial spectral operators of the axisymmetric scheme, WSWA symmetry computed with FFTs.
 
-``docs/formulation.md`` §5; Treeby, Wise & Cox, JASA 148(4) 2020 (k-Wave's
+``docs/formulation.md`` §5; Treeby et al., JASA 148(4) 2020 (k-Wave's
 ``RadialSymmetry = 'WSWA-FFT'``).
 
 Coordinates: x axial (first axis, periodic as in 2D), r = y radial (second axis),
