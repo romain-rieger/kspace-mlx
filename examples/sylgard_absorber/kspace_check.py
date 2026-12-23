@@ -13,8 +13,12 @@ from . import source_fit
 from .case import fft_friendly_size
 
 
-def on_axis(a, delta, W, f0, c, rho, dx, z_max, r_extent=30e-3, cfl=0.3, pml=20, backend="mlx"):
-    """(z [m], pressure amplitude [Pa]) on the axis, z from dx to z_max."""
+def on_axis(a, delta, W, f0, c, rho, dx, z_max, r_extent=30e-3, cfl=0.3, pml=20, backend="mlx", kind="pressure"):
+    """(z [m], pressure amplitude [Pa]) on the axis, z from dx to z_max.
+
+    ``kind="velocity"``: one ``ux`` signal U w(r) per point (the piston of the production case)
+    instead of the mass source.
+    """
     i_src = 10
     Nx = fft_friendly_size(int(np.ceil(z_max / dx)) + i_src + 1, 2 * pml)
     Ny = fft_friendly_size(int(np.ceil(r_extent / dx)), pml)
@@ -29,15 +33,21 @@ def on_axis(a, delta, W, f0, c, rho, dx, z_max, r_extent=30e-3, cfl=0.3, pml=20,
     r = np.arange(Ny) * dx
     weight = source_fit.tapered_disc(a, delta)(r)
     n = int(np.flatnonzero(weight > 0).max()) + 1
-    p_mask = np.zeros((Nx, Ny), dtype=bool)
-    p_mask[i_src, :n] = True
-    P0 = rho * c * source_fit.velocity_for_power(W, a, delta, c, rho)
-    signals = P0 * weight[:n, None] * (ramp * np.sin(2 * np.pi * f0 * t))[None, :]
+    mask = np.zeros((Nx, Ny), dtype=bool)
+    mask[i_src, :n] = True
+    U = source_fit.velocity_for_power(W, a, delta, c, rho)
+    signals = U * weight[:n, None] * (ramp * np.sin(2 * np.pi * f0 * t))[None, :]
+    if kind == "velocity":
+        source = {"u_mask": mask, "ux": signals}
+    elif kind == "pressure":
+        source = {"p_mask": mask, "p": rho * c * signals}
+    else:
+        raise ValueError(f"kind must be 'pressure' or 'velocity', got {kind!r}")
     axis = np.zeros((Nx, Ny), dtype=bool)
     axis[i_src + 1 : i_src + 1 + int(round(z_max / dx)), 0] = True
 
     p = kspace_first_order_as(
-        kgrid, {"sound_speed": c, "density": rho}, {"p_mask": p_mask, "p": signals},
+        kgrid, {"sound_speed": c, "density": rho}, source,
         {"mask": axis}, pml_inside=False, pml_size=pml, backend=backend,
     )["p"].astype(float)
     sel = t > t[-1] - 3 / f0

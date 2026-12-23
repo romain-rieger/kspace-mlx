@@ -19,11 +19,15 @@ Units: SI. References: Bilaniuk & Wong, JASA 93(3) 1609 (1993) (sound speed of
 water); Kell, J. Chem. Eng. Data 20(1) 97 (1975) (density of water).
 """
 
+import json
+import os
 from dataclasses import dataclass, field, replace
 
 import numpy as np
 
 from kspace_mlx.grid import KGrid
+
+from . import source_fit
 
 GEOMETRIES = ("plan", "entree_pyr", "sortie_cone", "sortie_nerv")
 TOL = 1e-9  # tolerance on the coordinates [m], as in the MATLAB scripts
@@ -78,6 +82,10 @@ class Params:
     f0: float = 1e6
     D_tx: float = 28.575e-3
     tukey_alpha: float = 0.20
+    # fitted source (phase 6c): tapered disc of radius source_a and edge width source_delta [m];
+    # None: uniform disc of diameter D_tx. The fitted values are private (with_fitted_source).
+    source_a: float = None
+    source_delta: float = None
     # geometry [m]
     z_face: float = 157e-3
     D_entree: float = 30e-3
@@ -129,6 +137,20 @@ def power_at(p):
     if p.power_mode == "interp":
         return float(np.interp(p.V_star, V_TABLE, W_TABLE))
     raise ValueError(f"unknown power_mode {p.power_mode!r}")
+
+
+def with_fitted_source(p, path=None):
+    """``p`` with the source of the JSON file ``path`` (keys ``a``, ``delta`` in m).
+
+    ``path`` defaults to the environment variable ``SYLGARD_SOURCE_FILE``. The file holds
+    values fitted on unpublished measurements and stays out of the repository.
+    """
+    path = path or os.environ.get("SYLGARD_SOURCE_FILE")
+    if not path:
+        raise ValueError("no source file: give a path or set SYLGARD_SOURCE_FILE")
+    with open(path) as f:
+        q = json.load(f)
+    return p.with_(source_a=float(q["a"]), source_delta=float(q["delta"]))
 
 
 def _derived(p):
@@ -227,8 +249,18 @@ def build_case(p, geometry="plan", n_cycles=20, alpha_1MHz=2.0, with_sample=True
     signal = np.zeros(Nt)
     signal[:n_b] = p.u0 * np.sin(2 * np.pi * p.f0 * t[:n_b]) * tukey(n_b, p.tukey_alpha)
     u_mask = np.zeros((Nx, Nr), dtype=bool)
-    u_mask[i_src, r <= d["R_tx"] + TOL] = True
-    source = {"u_mask": u_mask, "ux": signal[None, :], "u_mode": "additive"}
+    if (p.source_a is None) != (p.source_delta is None):
+        raise ValueError("source_a and source_delta must be given together")
+    if p.source_a is None:
+        u_mask[i_src, r <= d["R_tx"] + TOL] = True
+        ux = signal[None, :]
+    else:  # tapered disc: one signal per point, amplitude from the same power
+        # TOL: a sharp edge lying on a cell keeps it, as for the uniform piston
+        w = source_fit.tapered_disc(p.source_a + (TOL if p.source_delta == 0 else 0), p.source_delta)(r)
+        u_mask[i_src, w > 0] = True
+        U = source_fit.velocity_for_power(power_at(p), p.source_a, p.source_delta, c_w, rho_w)
+        ux = w[w > 0, None] * (U / p.u0 * signal)[None, :]
+    source = {"u_mask": u_mask, "ux": ux, "u_mode": "additive"}
     if np.any(material == 2):
         source.update(p_mask=material == 2, p=np.zeros((1, Nt)), p_mode="dirichlet")
 

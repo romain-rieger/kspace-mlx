@@ -10,7 +10,8 @@ Preset ``production`` unless ``--preset romain_2026_12``.
 import argparse
 import re
 
-from examples.sylgard_absorber.case import Params, build_case, export_inputs, reference_points, truncate
+from examples.sylgard_absorber.case import (Params, build_case, export_inputs, reference_points, truncate,
+                                              with_fitted_source)
 
 
 def parse_case(name):
@@ -35,9 +36,15 @@ def main(argv=None):
                     help="stop at this time [s] instead of the full duration (e.g. 130e-6 for full-grid outputs)")
     ap.add_argument("--off-axis", action="store_true",
                     help="keep only the reference points with r > 0 (u_r = 0 on the axis: phase-6.md §3)")
+    ap.add_argument("--source-file", default=None,
+                    help="JSON file of the fitted source (a, delta in m); default: uniform piston. "
+                         "Keep it and the exported file out of the repository")
     a = ap.parse_args(argv)
     geometry, n_cycles, alpha, with_sample = parse_case(a.case)
-    case = build_case(getattr(Params, a.preset)(), geometry, n_cycles, alpha, with_sample, a.dx)
+    params = getattr(Params, a.preset)()
+    if a.source_file:
+        params = with_fitted_source(params, a.source_file)
+    case = build_case(params, geometry, n_cycles, alpha, with_sample, a.dx)
     if a.t_end is not None:
         truncate(case, a.t_end)
     points = [q for q in reference_points(case) if q[1] > 0] if a.off_axis else None
