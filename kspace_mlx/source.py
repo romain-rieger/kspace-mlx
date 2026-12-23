@@ -22,8 +22,9 @@ Scaling, applied once on the host in float64 (N = 2 dimensions):
   each split density ``rho_x`` and ``rho_y``;
 * pressure, dirichlet: ``p / (N c0^2)``, written into ``rho_x`` and ``rho_y``,
   so that ``p = c0^2 (rho_x + rho_y)`` equals the signal at the masked points
-  (where ``alpha_coeff > 0``, the absorption term is added to it, and with
-  ``BonA`` the term ``c0^2 (B/2A) rho^2 / rho0``, as in k-Wave; the solver warns);
+  (where ``alpha_coeff > 0``, the absorption term is added to it, and the
+  solver warns; with ``BonA``, the nonlinear term ``c0^2 (B/2A) rho^2 / rho0``
+  is added too, without a warning);
 * velocity, additive modes: ``ux * 2 c0 dt / dx``, ``uy * 2 c0 dt / dy``;
   dirichlet: unscaled, written into the staggered velocity.
 
