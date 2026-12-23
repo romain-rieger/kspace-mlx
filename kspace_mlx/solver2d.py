@@ -64,7 +64,7 @@ def kspace_first_order_2d(
       absorption, §6.1; ``alpha_power`` other than 2 is ignored with a
       warning); optional ``sound_speed_ref``: a value [m/s] or ``'max'``
       (default), ``'min'``, ``'mean'`` of ``sound_speed``, as in k-Wave.
-      ``BonA``, ``alpha_sign`` and power-law absorption raise
+      ``BonA`` raises
       ``NotImplementedError`` (Phase 7);
     * ``source`` (§4, :mod:`kspace_mlx.source`): ``p0`` [Pa], array of shape
       ``(Nx, Ny)``; and/or time-varying sources ``p_mask``, ``p`` [Pa],
@@ -208,6 +208,22 @@ class CartesianOperators:
         return self.xp.real(be.ifftn(self._src_kappa * be.fftn(mat, (0, 1)), (0, 1)))
 
 
+def fractional_laplacians(grid, y, alpha_filter=None):
+    """k^(y-2) and k^(y-1) in FFT order, infinite values (k = 0) set to 0 (docs/formulation.md §6.2).
+
+    ``alpha_filter``: centred k-space filter multiplying both (k-Wave ``medium.alpha_filter``).
+    """
+    out = []
+    for exponent in (y - 2, y - 1):
+        with np.errstate(divide="ignore"):
+            m = np.power(np.asarray(grid.k, dtype=float), exponent)
+        m[np.isinf(m)] = 0
+        if alpha_filter is not None:
+            m = m * alpha_filter
+        out.append(np.fft.ifftshift(m))
+    return out
+
+
 # Phase 5 (docs/progress/phase-5.md, B2-B3): the source-free parts of the time step
 # are compiled with the backend's ``compile`` (``mx.compile`` on mlx: fused element-wise
 # kernels; a no-op on numpy). The switch is kept for the equivalence tests.
@@ -282,8 +298,15 @@ def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, r
     rho0 = dev(med.rho0)
     rho0_sgx, rho0_sgy = dev(staggered_density(med.rho0, 0)), dev(staggered_density(med.rho0, 1))
     c0_sq = dev(np.asarray(med.c0) ** 2)
-    # Stokes absorption (docs/formulation.md §6.1): p = c0^2 (rho + tau rho0 div u)
-    tau_rho0 = None if med.tau is None else dev(med.tau * np.asarray(med.rho0))
+    # Absorption (docs/formulation.md §6): Stokes, local, or power law with the
+    # fractional Laplacians k^(y-2), k^(y-1) applied in k-space.
+    tau = tau_rho0 = None
+    if med.tau is not None:
+        if med.stokes:
+            tau = tau_rho0 = dev(med.tau * np.asarray(med.rho0))
+        else:
+            tau, eta = dev(med.tau), dev(med.eta)
+            nabla1, nabla2 = (be.asarray(m) for m in fractional_laplacians(grid, med.alpha_power, med.alpha_filter))
 
     # Time-varying sources: scaled on the host (float64), then cast.
     src_in = {k: _get(source, k, None) for k in ("p", "p_mode", "ux", "uy", "u_mode")}
@@ -359,9 +382,15 @@ def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, r
                 pml_y * (pml_y * rho_y - (dt * rho0) * duy_dy), dux_dx, duy_dy)
 
     def _pressure(rho_x, rho_y, dux_dx, duy_dy):
-        if tau_rho0 is None:
+        if tau is None:
             return c0_sq * (rho_x + rho_y)
-        return c0_sq * (rho_x + rho_y + tau_rho0 * (dux_dx + duy_dy))
+        if med.stokes:
+            return c0_sq * (rho_x + rho_y + tau_rho0 * (dux_dx + duy_dy))
+        rho = rho_x + rho_y
+        return c0_sq * (rho + tau * _spectral(nabla1, rho0 * (dux_dx + duy_dy)) - eta * _spectral(nabla2, rho))
+
+    def _spectral(multiplier, f):
+        return xp.real(be.ifftn(multiplier * be.fftn(f, (0, 1)), (0, 1)))
 
     if COMPILE_STEP:
         _update_u, _update_rho, _pressure = be.compile(_update_u), be.compile(_update_rho), be.compile(_pressure)

@@ -135,11 +135,17 @@ with ∇·u = Σ_ξ ∂u_ξ/∂ξ the divergence already computed for the mass e
 
 i.e. k = (2/(c0 Δt)) arcsin( sin(ωΔt/2) / √A ). Measured attenuation and phase speed match this relation to 2e-5 and 1e-6 (test H4, both backends). The relative deviation of the phase speed from the continuous model is about α c0 Δt/2 (2.3e-4 at 2 dB/(MHz² cm), 1 MHz, CFL 0.2); for the target case it is about 5e-4, i.e. 0.04 rad of phase over 15 mm of sample. k-Wave has the same scheme (C5s, e_inf ≤ 1.6e-13 vs double).
 
-### 6.2 Power-law absorption (Phase 7)
+### 6.2 Power-law absorption (Phase 7, 2D only)
 
-Power-law absorption α = α0 ω^y through fractional Laplacian operators (Treeby & Cox, JASA 2010):
+Power-law absorption α = α0 ω^y through fractional Laplacian operators (Treeby & Cox, JASA 127(5), 2010), local in time:
 
-  L = τ ∂/∂t (−∇²)^{y/2 − 1} + η (−∇²)^{(y+1)/2 − 1},
-  τ = −2 α0 c0^{y−1},  η = 2 α0 c0^{y} tan(π y / 2),
+  p = c0² ( ρ + τ F⁻¹{k^{y−2} F{ρ0 ∇·u}} − η F⁻¹{k^{y−1} F{ρ}} ),
+  τ = −2 α0 c0^{y−1},  η = 2 α0 c0^{y} tan(π y / 2),  k^{(·)} = 0 where infinite (k = 0),
 
-applied in k-space as k^{y−2} and k^{y−1} multipliers, with the time derivative of ρ replaced by −ρ0 ∇·u. Not defined for y = 1 (tan(π/2)); k-Wave raises an error or uses a special treatment **[verify]**. Unit conversion: α0 [dB/(MHz^y cm)] → [Np/((rad/s)^y m)].
+with α0 [dB/(MHz^y cm)] converted to Np/((rad/s)^y m) (conventions read in k-Wave 1.4.1, `kspaceFirstOrder_createAbsorptionVariables.m`). Selected by `alpha_coeff` / `alpha_power` without `alpha_mode = 'stokes'`; 0 ≤ y < 3, scalar; y = 1 only with `alpha_mode = 'no_dispersion'` (η = 0). `no_absorption` sets τ = 0; `alpha_sign` changes the signs of τ, η; `alpha_filter` (centred k-space filter) multiplies both operators.
+
+**Dispersion relation of the model.** For a plane wave e^{i(kx − ωt)}:
+
+  ω² = c0² k² (1 + i ω τ k^{y−2} − η k^{y−1}).
+
+α = Im k follows α0 ω^y, and the phase speed follows the Kramers-Kronig law 1/c = 1/c0 + α0 tan(πy/2) ω^{y−1}, to first order in α0 c0 ω^{y−1} only: at α0 = 2 dB/(MHz^{1.5} cm), c0 = 1500 m/s, α is 2.3 % below α0 ω^y at 2 MHz. Tests A5 compare the solver with this relation.

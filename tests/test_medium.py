@@ -15,7 +15,7 @@ SHAPE = (16, 12)
 
 
 def test_medium_input_checks():
-    """M1: scalars or (Nx, Ny) arrays; positive c, rho; alpha_coeff >= 0; Stokes only."""
+    """M1: scalars or (Nx, Ny) arrays; positive c, rho; alpha_coeff >= 0."""
     ok = prepare_medium({"sound_speed": 1500.0, "density": np.full(SHAPE, 1000.0)}, SHAPE)
     assert ok.c0 == 1500.0 and ok.rho0.shape == SHAPE and ok.tau is None
     bad = [
@@ -23,7 +23,6 @@ def test_medium_input_checks():
         ({"sound_speed": -1.0, "density": 1000.0}, "positive"),
         ({"sound_speed": 1500.0, "density": np.zeros(SHAPE)}, "positive"),
         ({"sound_speed": 1500.0, "density": 1000.0, "alpha_coeff": -0.1, "alpha_mode": "stokes"}, "non-negative"),
-        ({"sound_speed": 1500.0, "density": 1000.0, "alpha_coeff": 0.5, "alpha_power": 1.5}, "Phase 7"),
         ({"sound_speed": 1500.0}, "density"),
     ]
     for medium, match in bad:
@@ -78,7 +77,7 @@ def test_sound_speed_ref():
         sound_speed_ref("median", c)
 
 
-@pytest.mark.parametrize("field", ["BonA", "alpha_sign"])
+@pytest.mark.parametrize("field", ["BonA"])
 def test_unsupported_medium_fields_raise(field):
     """/ship review (Phase 3): k-Wave fields not implemented yet must not be ignored silently."""
     with pytest.raises(NotImplementedError, match=field):

@@ -1,6 +1,6 @@
 # Phase 7 — Power-law absorption, nonlinearity, packaging and release
 
-Status: stopped on A5a, waiting for Romain
+Status: in progress
 Branch: `phase-7-absorption-nonlinearity-release`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -25,8 +25,8 @@ Go-ahead: Romain, 2026-12-23.
 | ID | Test | Type | Reference | Metric | Tolerance | Backends |
 |---|---|---|---|---|---|---|
 | M7 | Medium checks and coefficients τ, η | unit | k-Wave 1.4.1 formulas | relative difference; error messages | 1e-12 | numpy |
-| A5a | Plane wave, attenuation, y = 1.1 and 1.5 | unit | α0 ω^y | relative error at 0.5–2 MHz | 2e-2 | numpy, mlx |
-| A5d | Same waves, phase speed | unit | Kramers-Kronig, 1/c = 1/c0 + α0 tan(πy/2) ω^(y−1) (difference between frequencies for y near 1) | relative error | 1e-3 | numpy, mlx |
+| A5a | Plane wave, attenuation, y = 1.1 and 1.5 | unit | dispersion relation of the model (§3) | relative error at 0.5–2 MHz | 2e-2 | numpy, mlx |
+| A5d | Same waves, phase speed | unit | dispersion relation of the model (§3) | relative error | 1e-3 | numpy, mlx |
 | V-C5 | y = 1.5; y = 1.05 (`no_dispersion` with y = 1); heterogeneous `alpha_coeff`; `alpha_sign`, `alpha_filter` | validation | k-Wave double / single | e_inf, e_2 | 1e-6 / 1e-3 | numpy, mlx |
 | A6 | Nonlinear plane wave before shock, harmonics 1–3 at σ ≤ 0.6 | unit | Fubini, 2 J_n(nσ)/(nσ) | error / source amplitude | 2e-2 | numpy, mlx |
 | V-C6 | 2D: lossless, with power-law and Stokes absorption, `BonA` = 0, heterogeneous `BonA` | validation | k-Wave double / single | e_inf, e_2 | 1e-6 / 1e-3 | numpy, mlx |
@@ -48,8 +48,9 @@ They assert that features added by this phase are rejected.
 
 | Date | Test | Red (reason of failure) | Green (key number) | Commit |
 |---|---|---|---|---|
+| 2026-12-23 | M7, A5a, A5d | power law not implemented | attenuation ≤ 6.0e-3, speed ≤ 3.2e-4 | feat: power-law absorption |
 
 ## 3. Decisions taken during the phase
-- **Stop on A5a (2026-12-23).** Attenuation vs α0 ω^y: 2.4e-2 (y = 1.5), 3.1e-2 (y = 1.1), tolerance 2e-2. The deviation is that of the continuous operator model itself, which follows α0 ω^y to first order only: its dispersion relation ω² = c0² k² (1 + iωτ k^(y−2) − η k^(y−1)) gives −2.3e-2 and −3.0e-2 at 2 MHz. Solver vs that relation: attenuation 1.6e-3 / 6.0e-3, speed 3.2e-4 / 1.0e-4. Proposed: use the relation as reference of A5a and A5d, same tolerances. Implementation and tests uncommitted until then.
+- **Stop on A5a (2026-12-23).** Attenuation vs α0 ω^y: 2.4e-2 (y = 1.5), 3.1e-2 (y = 1.1), tolerance 2e-2. The deviation is that of the continuous operator model itself, which follows α0 ω^y to first order only: its dispersion relation ω² = c0² k² (1 + iωτ k^(y−2) − η k^(y−1)) gives −2.3e-2 and −3.0e-2 at 2 MHz. Solver vs that relation: attenuation 1.6e-3 / 6.0e-3, speed 3.2e-4 / 1.0e-4. Proposed: use the relation as reference of A5a and A5d, same tolerances. Accepted by Romain (2026-12-23).
 
 ## 4. Phase report (bilan)
