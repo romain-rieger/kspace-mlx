@@ -1,6 +1,6 @@
 # Phase 7 — Power-law absorption, nonlinearity, packaging and release
 
-Status: bilan submitted
+Status: approved (2026-12-23)
 Branch: `phase-7-absorption-nonlinearity-release`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -33,7 +33,7 @@ Go-ahead: Romain, 2026-12-23.
 | V-C6as | Axisymmetric nonlinear piston | validation | `kspaceFirstOrderAS` double / single | e_inf, e_2 | 1e-6 / 1e-3 | numpy, mlx |
 | R7 | Without `BonA` and power law: results of all earlier references; time per step | validation | earlier phases; `benchmarks/run.py` | tolerances of each phase; time ratio | time ratio ≤ 1.1 | numpy, mlx |
 
-Tolerances of M7, A5a, A5d, A6 and R7 to be confirmed by Romain.
+Tolerances of M7, A5a, A5d, A6 and R7 confirmed by Romain (2026-12-23).
 
 ### Physical assumptions and k-Wave conventions relied upon (read in k-Wave 1.4.1, not transcribed)
 - Power law: p = c0² (ρ + τ F⁻¹{k^(y−2) F{ρ0 ∇·u}} − η F⁻¹{k^(y−1) F{ρ}}), τ = −2 α0 c0^(y−1), η = 2 α0 c0^y tan(πy/2), k^(·) = 0 at k = 0. Selected by `alpha_coeff` without `alpha_mode = 'stokes'`; 0 ≤ y < 3, scalar; y = 1 only with `no_dispersion`.
