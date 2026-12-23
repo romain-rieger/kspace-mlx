@@ -1,6 +1,6 @@
 # Phase 6c — Fitted source in the production case
 
-Status: bilan submitted
+Status: bilan approved (2026-12-23)
 Branch: `phase-6c-source-wiring`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -29,7 +29,7 @@ Go-ahead: Romain, 2026-12-23 (wire the fitted source into the production case, p
 | T4 | Tapered case (synthetic a, delta) | unit | `tapered_disc`, `velocity_for_power` | rows of `ux` / (U w(r) sin × Tukey) | 1e-12 | numpy |
 | T5 | Parameter file and environment variable | unit | written values | equality; error on a missing key | exact | numpy |
 
-Tolerances to be confirmed by Romain.
+Tolerances: confirmed by Romain (2026-12-23).
 
 ### Physical assumptions and k-Wave conventions relied upon
 - A velocity source is a momentum (force) source: antisymmetric field on both sides, forward plane-wave amplitude ρcU (Phase 2). Its baffled equivalent is assumed to be the second Rayleigh integral; V1b settles it.
@@ -59,8 +59,8 @@ Tolerances to be confirmed by Romain.
 
 | Test | Type | Backend | Metric | Value | Tolerance | Status |
 |---|---|---|---|---|---|---|
-| T1-T5 | unit | numpy | see §1 | pass | see §1 (to be confirmed by Romain) | pass |
-| V1b | validation | mlx | max error on axis | 9.7e-3 | 3e-2 (to be confirmed) | pass |
+| T1-T5 | unit | numpy | see §1 | pass | see §1 (confirmed 2026-12-23) | pass |
+| V1b | validation | mlx | max error on axis | 9.7e-3 | 3e-2 (confirmed 2026-12-23) | pass |
 | V1 | validation | mlx | max error on axis | 2.0e-3 | 3e-2 | pass |
 | Fast suite | - | numpy, mlx | - | 420 passed | - | pass |
 | P6 references (default inputs) | validation | numpy, mlx | phase 6 | 20 passed | phase 6 | pass |
@@ -75,8 +75,7 @@ Tolerances to be confirmed by Romain.
 - None.
 
 ### Open questions for Romain
-- Tolerances of T1-T5 and V1b.
-- Rigid or soft baffle for the fit (private report: small effect).
+- Settled (2026-12-23): tolerances confirmed; the case uses the soft-baffle fit.
 
 ### Proposed next phase
 - Phase 7, in order: power-law absorption (C5, 2D), nonlinearity (C6), packaging and release.

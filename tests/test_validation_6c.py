@@ -1,7 +1,7 @@
 """Phase 6c, V1b: tapered velocity source in the k-space solver vs the soft-baffle integral.
 
 The production case drives the piston with one ``ux`` signal per point (``u_mode='additive'``).
-Metric: max |p - p_th| / max p_th on the axis for z from 10 to 60 mm (phase-6c.md).
+Metric: max |p - p_th| / max p_th on the axis for z from 10 to 60 mm (phase-6c.md; tolerance confirmed 2026-12-23).
 """
 
 import numpy as np
