@@ -1,6 +1,6 @@
 """Axisymmetric k-space pseudospectral solver, equivalent to k-Wave's ``kspaceFirstOrderAS``.
 
-``docs/formulation.md`` §5; Treeby, Wise & Cox, JASA 148(4) 2020; k-Wave 1.4.1
+``docs/formulation.md`` §5; Treeby et al., JASA 148(4) 2020; k-Wave 1.4.1
 (``RadialSymmetry = 'WSWA-FFT'``, its default).
 
 Coordinates follow k-Wave: the first array axis is x (axial), the second is

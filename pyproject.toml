@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kspace-mlx"
-version = "0.0.0"
+version = "0.1.0"
 description = "k-space pseudospectral acoustic solver (k-Wave formulation) on Apple Silicon GPUs through MLX"
 readme = "README.md"
 license = "MIT"

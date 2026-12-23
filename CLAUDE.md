@@ -240,6 +240,6 @@ Do not start a phase before Romain has approved the previous phase report.
 - B. E. Treeby, B. T. Cox, "k-Wave: MATLAB toolbox for the simulation and reconstruction of photoacoustic wave fields", J. Biomed. Opt. 15(2), 021314 (2010).
 - B. E. Treeby, B. T. Cox, "Modeling power law absorption and dispersion for acoustic propagation using the fractional Laplacian", J. Acoust. Soc. Am. 127(5), 2741–2748 (2010).
 - B. E. Treeby, J. Jaros, A. P. Rendell, B. T. Cox, "Modeling nonlinear ultrasound propagation in heterogeneous media with power law absorption using a k-space pseudospectral method", J. Acoust. Soc. Am. 131(6), 4324–4336 (2012).
-- B. E. Treeby, E. S. Wise, B. T. Cox, "Nonlinear ultrasound simulation in an axisymmetric coordinate system using a k-space pseudospectral method", J. Acoust. Soc. Am. 148(4), 2288–2300 (2020).
+- B. E. Treeby, E. S. Wise, F. Kuklis, J. Jaros, B. T. Cox, "Nonlinear ultrasound simulation in an axisymmetric coordinate system using a k-space pseudospectral method", J. Acoust. Soc. Am. 148(4), 2288–2300 (2020).
 - M. Tabei, T. D. Mast, R. C. Waag, "A k-space method for coupled first-order acoustic propagation equations", J. Acoust. Soc. Am. 111(1), 53–63 (2002).
 - k-Wave User Manual (version matching the installed toolbox).

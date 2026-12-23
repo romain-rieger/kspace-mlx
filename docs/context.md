@@ -26,7 +26,7 @@ Python only drives the time loop: each step launches about ten array operations,
 
 ```mermaid
 flowchart LR
-    M["MATLAB script<br/>(optional, planned)"] -.->|"pyenv, py.kspace_mlx"| P
+    M["MATLAB script<br/>(optional)"] -.->|"pyenv, py.kspace_mlx"| P
     P["Python script<br/>(kgrid, medium, source, sensor)"] --> KM["kspace_mlx<br/>(Python package)"]
     KM -->|"backend = numpy"| NP["numpy<br/>CPU, float64"]
     KM -->|"backend = mlx"| MLX["MLX"] --> METAL["Metal kernels<br/>Apple GPU, float32"]

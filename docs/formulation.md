@@ -86,7 +86,7 @@ The float32 scheme error vs the exact solution grows roughly linearly with the n
 
 ## 5. Axisymmetric case (Phase 4)
 
-Settled in Phase 4 (`docs/progress/phase-4.md`). Implementation: `kspace_mlx/radial.py`, `kspace_mlx/solver_as.py`. Conventions read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `getPML.m`), not transcribed; equations from Treeby, Wise & Cox, JASA 148(4) 2020.
+Settled in Phase 4 (`docs/progress/phase-4.md`). Implementation: `kspace_mlx/radial.py`, `kspace_mlx/solver_as.py`. Conventions read in k-Wave 1.4.1 (`kspaceFirstOrderAS.m`, `getPML.m`), not transcribed; equations from Treeby et al., JASA 148(4) 2020.
 
 **Coordinates.** x is axial (first array axis), y = r ≥ 0 is radial (second axis), with the axis on the first column: r_j = j Δr, j = 0 … Ny−1. The staggered radial velocity u_r lives at r_j + Δr/2.
 
@@ -152,7 +152,7 @@ with α0 [dB/(MHz^y cm)] converted to Np/((rad/s)^y m) (conventions read in k-Wa
 
 ## 7. Nonlinearity (Phase 7)
 
-Selected by the presence of `medium.BonA` (also `BonA` = 0, which keeps the convective term), as in k-Wave 1.4.1; 2D and axisymmetric (Treeby et al., JASA 131(6), 2012; Treeby, Wise & Cox, JASA 148(4), 2020). With ρ = Σ_ξ ρ_ξ:
+Selected by the presence of `medium.BonA` (also `BonA` = 0, which keeps the convective term), as in k-Wave 1.4.1; 2D and axisymmetric (Treeby et al., JASA 131(6), 2012; Treeby et al., JASA 148(4), 2020). With ρ = Σ_ξ ρ_ξ:
 
 - mass: ρ_ξ^{n+1} = pml (pml ρ_ξ^n − Δt (2ρ^n + ρ0) ∂u_ξ/∂ξ);
 - equation of state: p = c0² ( ρ + (B/2A) ρ²/ρ0 + absorption terms of §6 ).
