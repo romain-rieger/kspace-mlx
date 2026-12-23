@@ -8,7 +8,7 @@ GPU-accelerated k-space pseudospectral acoustic solver for Apple Silicon (Metal,
 - **Starting point:** a 2D Cartesian solver equivalent to `kspaceFirstOrder2D`.
 - **Distribution:** public Git repository on the ECL PMCS2I GitLab forge (`https://gitlab.pmcs2i.ec-lyon.fr/rrieger`), for the ultrasound / k-Wave community.
 
-**How we work:** test-driven development, one phase at a time, fully autonomous within a phase, with a report (bilan) at its end. Skills: `/ship` reviews each phase at its end. See "Development workflow" below: it governs every task.
+**How we work:** test-driven development, one phase at a time, fully autonomous within a phase, with a report (bilan) at its end. Skills: `/code-review` reviews each phase at its end. See "Development workflow" below: it governs every task.
 
 Detailed equations: `docs/formulation.md`. Read it before touching `operators.py`, `pml.py`, `source.py` or any solver.
 
@@ -35,7 +35,7 @@ Mode: **phase-level autonomy**. Romain is not consulted during a phase. He is co
 
    Commit it as the first commit of the phase branch, then start working **without waiting**. Romain may read it at any time.
 2. **Autonomous execution.** Work through the whole phase without asking for confirmation: TDD cycles, local commits, refactoring, documentation. Stop only in the cases listed below.
-3. **End of phase.** Run `/ship` (see below), handle its findings with the TDD cycle, then present the bilan (format below) and wait. Nothing is pushed before Romain approves the bilan.
+3. **End of phase.** Run `/code-review` (see below), handle its findings with the TDD cycle, then present the bilan (format below) and wait. Nothing is pushed before Romain approves the bilan.
 
 ### When to stop during a phase
 
@@ -85,13 +85,12 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 
 **Choosing skills.** Pick the installed skills that fit each task yourself; do not run `/skill-workflow` on your own. Romain runs `/skill-workflow` himself at key moments (e.g. before Phase 4 and Phase 5) to look for new skills. Never install a skill or plugin during a phase: if one would help, recommend it in the bilan. Record in the phase file which skills were used and for which tasks.
 
-**`/ship`: at the end of every phase.**
+**`/code-review`: at the end of every phase** (replaces `/ship`, Romain, 2026-12-23: `/ship` commits, pushes and opens a merge request, which would publish a phase before its approval).
 
-`/ship` is built into Claude Code. Run it before the bilan, on the phase branch.
-- Before running it, check `git status`: `/ship` commits **all** modified and new files. Nothing unrelated to the phase may be left in the working tree.
-- `/ship` is designed for GitHub: it pushes the branch and opens a pull request with `gh`. Without a GitHub project, it reviews the code but does not open a pull request. This repository is on GitLab, so here `/ship` is used for its **review**: process every review finding with the TDD cycle (or justify in the bilan why a finding is not addressed).
-- Never add a GitHub remote, and never let `/ship` push anywhere, unless Romain decides otherwise.
-- `/ship`'s checks come on top of the validation protocol, never in place of it.
+`/code-review` is built into Claude Code. Run `/code-review high` on the phase branch, against `main`, before the bilan. It reads the diff and pushes nothing.
+- Process every review finding with the TDD cycle (or justify in the bilan why a finding is not addressed).
+- `max` and `ultra` levels only when Romain asks for them.
+- The review comes on top of the validation protocol, never in place of it.
 - If an instruction of a skill conflicts with this file, follow this file and say so in the bilan.
 
 ## Ground rules
@@ -221,7 +220,7 @@ Do not start a phase before Romain has approved the previous phase report.
 - Project name: settled — kspace-mlx.
 - Licence: settled — MIT (`LICENSE`).
 - Host: settled — GitLab PMCS2I (`gitlab.pmcs2i.ec-lyon.fr/rrieger`), public project.
-- Workflow: settled — TDD, full autonomy within a phase (no approval at the start), bilan at the end, push after each approved bilan; `/ship` (review) at phase end; `/skill-workflow` run by Romain himself at key moments.
+- Workflow: settled — TDD, full autonomy within a phase (no approval at the start), bilan at the end, push after each approved bilan; `/code-review` (review) at phase end; `/skill-workflow` run by Romain himself at key moments.
 - Tolerances: float32 (mlx) unit tests of spectral operators keep the `1e-5` tolerance, and their test functions must satisfy N ≤ 256 and N/(2m) ≤ 16 (m = number of periods of the test function over the grid, i.e. at least 8 periods for N = 256). Reason (Phase 0, `docs/progress/phase-0.md`): the float32 error of a spectral derivative grows with N/m and is 2–3 times larger for prime or badly factored N; worst measured value under this rule: 6.0e-6 (N = 199, m = 7). Validation tolerances: confirmed after Phase 1 (see "Validation protocol"); Phase 1 maxima: 4.2e-13 (numpy vs double), 2.9e-4 (mlx vs single).
 - Target case (Romain, 2026-12-08; public since 2026-12-09): axisymmetric simulation of a planar piston transducer in water, with an absorbing sample, water/sample interfaces and a free surface.
   - f0 = 1 MHz; planar piston Ø 28.575 mm (a = 14.29 mm, near-field length a²/λ ≈ 138 mm); water at 18.5 °C (c = 1477.7 m/s); bursts of 20 or 200 cycles, Tukey 0.2, PRF 1 kHz, duty cycle 20 %.
