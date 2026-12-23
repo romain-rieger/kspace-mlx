@@ -49,6 +49,9 @@ They assert that features added by this phase are rejected.
 | Date | Test | Red (reason of failure) | Green (key number) | Commit |
 |---|---|---|---|---|
 | 2026-12-23 | M7, A5a, A5d | power law not implemented | attenuation ≤ 6.0e-3, speed ≤ 3.2e-4 | feat: power-law absorption |
+| 2026-12-23 | V-C5 | references (implementation done) | numpy ≤ 5.1e-15, mlx ≤ 2.5e-6 | test: V-C5 |
+| 2026-12-23 | M7, A6 | `BonA` rejected | harmonics ≤ 1.2e-4 | feat: nonlinearity |
+| 2026-12-23 | V-C6, V-C6as | references (implementation done) | numpy ≤ 2.0e-14, mlx ≤ 7.4e-6; linear differs by 9e-2 | test: V-C6 |
 
 ## 3. Decisions taken during the phase
 - **Stop on A5a (2026-12-23).** Attenuation vs α0 ω^y: 2.4e-2 (y = 1.5), 3.1e-2 (y = 1.1), tolerance 2e-2. The deviation is that of the continuous operator model itself, which follows α0 ω^y to first order only: its dispersion relation ω² = c0² k² (1 + iωτ k^(y−2) − η k^(y−1)) gives −2.3e-2 and −3.0e-2 at 2 MHz. Solver vs that relation: attenuation 1.6e-3 / 6.0e-3, speed 3.2e-4 / 1.0e-4. Proposed: use the relation as reference of A5a and A5d, same tolerances. Accepted by Romain (2026-12-23).

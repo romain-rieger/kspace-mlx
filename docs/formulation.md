@@ -149,3 +149,13 @@ with α0 [dB/(MHz^y cm)] converted to Np/((rad/s)^y m) (conventions read in k-Wa
   ω² = c0² k² (1 + i ω τ k^{y−2} − η k^{y−1}).
 
 α = Im k follows α0 ω^y, and the phase speed follows the Kramers-Kronig law 1/c = 1/c0 + α0 tan(πy/2) ω^{y−1}, to first order in α0 c0 ω^{y−1} only: at α0 = 2 dB/(MHz^{1.5} cm), c0 = 1500 m/s, α is 2.3 % below α0 ω^y at 2 MHz. Tests A5 compare the solver with this relation.
+
+## 7. Nonlinearity (Phase 7)
+
+Selected by the presence of `medium.BonA` (also `BonA` = 0, which keeps the convective term), as in k-Wave 1.4.1; 2D and axisymmetric (Treeby et al., JASA 131(6), 2012; Treeby, Wise & Cox, JASA 148(4), 2020). With ρ = Σ_ξ ρ_ξ:
+
+- mass: ρ_ξ^{n+1} = pml (pml ρ_ξ^n − Δt (2ρ^n + ρ0) ∂u_ξ/∂ξ);
+- equation of state: p = c0² ( ρ + (B/2A) ρ²/ρ0 + absorption terms of §6 ).
+
+The absorption terms keep ρ0 ∇·u. Momentum equation and sources are unchanged. Validation: A6 (Fubini solution before the shock, harmonics 1–3 to 1.2e-4 of the source amplitude), V-C6 and V-C6as vs k-Wave.
+
