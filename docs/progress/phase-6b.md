@@ -79,6 +79,9 @@ The full validation suite was not rerun: no file of `kspace_mlx/` changed.
 
 ### Deviations from the plan
 - One test added after the review.
+- The fitted source is not wired into `case.py`: the production case still uses the uniform piston, and no run with the sample was made.
+- `/ship` replaced by `/code-review`: Claude may not call it.
+- `test_time_per_step_excludes_the_set_up` failed once while the 0.05 mm run was using the machine, and passed on rerun (414 passed). GPU contention is the likely cause, not a proven one.
 
 ### Open questions for Romain
 - Tolerances of T1–T6 and V1.
