@@ -1,6 +1,6 @@
 # Phase 6b — source fitted on measured fields (water only)
 
-Status: plan written
+Status: bilan submitted
 Branch: `phase-6b-source-fit`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -46,8 +46,43 @@ All tolerances: to be confirmed by Romain.
 
 | Date | Test | Red (reason of failure) | Green (key number) | Commit |
 |---|---|---|---|---|
+| 2026-12-23 | T1–T6 | empty modules: missing functions (AttributeError) | 6 passed | 820f94c |
+| 2026-12-23 | V1 | missing module `kspace_check` (import error: the check had no code yet) | max error 2.0e-3 (tol. 3e-2) | c3a50f3 |
+| 2026-12-23 | test_fit_accepts_a_start_close_to_a_bound (review finding) | `least_squares`: x0 is infeasible | 7 passed | 222e732 |
 
 ## 3. Decisions taken during the phase
 - Parametric source instead of a per-point one (no phase in the measurements).
+- The fit uses the RMS voltage (burst amplitude), not the peak values.
+- The fitted source is applied in the solver as a mass source (baffled planar source, Rayleigh I), not as the velocity source of the Phase 6a production case.
 
 ## 4. Phase report (bilan)
+
+### Built
+- `examples/sylgard_absorber/rayleigh.py` (`pressure`), `source_fit.py` (`tapered_disc`, `velocity_for_power`, `source_field`, `beam_centre`, `radial_average`, `window_integral`, `fit_axial`), `kspace_check.py` (`on_axis`).
+- Private (not tracked): data loading, fit, validation on an independent map, uncertainty budget, fine-grid run (`docs/private/phase6b/`).
+
+### Test results
+
+| Test | Type | Backend | Metric | Value | Tolerance | Status |
+|---|---|---|---|---|---|---|
+| T1–T6 and start-point test | unit | numpy | see §1 | 7 passed | see §1 (to be confirmed by Romain) | pass |
+| V1 | validation | mlx | max error on axis | 2.0e-3 | 3e-2 (to be confirmed) | pass |
+| Fast suite | – | numpy, mlx | – | 414 passed | – | pass |
+
+The full validation suite was not rerun: no file of `kspace_mlx/` changed.
+
+### Benchmarks
+- Fitted source, domain of 200 mm axial × 30 mm radial (mlx): 50 s at dx = 0.1 mm, 410 s at dx = 0.05 mm.
+
+### Review: findings and how they were handled
+- `/code-review` (low) in place of `/ship`: one finding (starting points of `fit_axial` outside its bounds), fixed.
+
+### Deviations from the plan
+- One test added after the review.
+
+### Open questions for Romain
+- Tolerances of T1–T6 and V1.
+- Measurement questions: in the private report.
+
+### Proposed next phase
+- Phase 7: power-law absorption (C5), nonlinearity (C6), packaging and release.
