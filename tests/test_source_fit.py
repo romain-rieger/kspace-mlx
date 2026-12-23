@@ -73,3 +73,9 @@ def test_t6_fit_with_free_origin():
     fit = source_fit.fit_axial(z, p, W, F0, C, RHO, fit_offset=True)
     assert abs(fit["a"] - 13.9e-3) < 0.3e-3
     assert abs(fit["offset"] - 2e-3) < 2e-3
+
+
+def test_fit_accepts_a_start_close_to_a_bound():
+    z, p, W = _synthetic(13.9e-3, 2.5e-3, 0.9, 0.0)
+    fit = source_fit.fit_axial(z, p, W, F0, C, RHO, fit_offset=False, a0=12.3e-3)
+    assert 12e-3 <= fit["a"] <= 16.5e-3

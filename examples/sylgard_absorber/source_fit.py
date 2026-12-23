@@ -99,7 +99,7 @@ def fit_axial(z, amplitude, W, f0, c, rho, fit_offset=True, a0=14.3e-3, delta0=2
         lo, hi, q0 = lo + [-6.0], hi + [6.0], q0 + [0.0]
     # several starting points: the axial nulls make the cost function multimodal in (a, offset)
     starts = [[a, *q0[1:]] for a in (q0[0] - 0.6, q0[0], q0[0] + 0.6)]
-    best = min((least_squares(residual, s, bounds=(lo, hi), x_scale=[0.2, 1.0] + [1.0] * fit_offset,
+    best = min((least_squares(residual, np.clip(s, lo, hi), bounds=(lo, hi), x_scale=[0.2, 1.0] + [1.0] * fit_offset,
                               diff_step=1e-6) for s in starts), key=lambda s: s.cost)
     m = model(best.x)
     cov = np.linalg.pinv(best.jac.T @ best.jac) * 2 * best.cost / max(z.size - best.x.size - 1, 1)
