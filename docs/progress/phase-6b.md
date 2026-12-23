@@ -1,6 +1,6 @@
 # Phase 6b — source fitted on measured fields (water only)
 
-Status: bilan submitted
+Status: bilan approved (2026-12-23)
 Branch: `phase-6b-source-fit`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
