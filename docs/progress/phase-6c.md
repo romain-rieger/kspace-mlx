@@ -1,6 +1,6 @@
 # Phase 6c — Fitted source in the production case
 
-Status: plan written
+Status: bilan submitted
 Branch: `phase-6c-source-wiring`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -39,7 +39,44 @@ Tolerances to be confirmed by Romain.
 
 | Date | Test | Red (reason of failure) | Green (key number) | Commit |
 |---|---|---|---|---|
+| 2026-12-23 | T1 soft baffle | TypeError: no `baffle` argument | < 1e-4 | ad26f56 |
+| 2026-12-23 | V1b velocity source | TypeError: no `kind` argument | max error 9.7e-3 | 4786aee |
+| 2026-12-23 | T2-T5 wiring | ImportError: no `with_fitted_source`; then T4: one extra edge cell of zero weight | pass | 9359fae |
 
 ## 3. Decisions taken during the phase
+- The case keeps its velocity source (`source.p` holds the air cells); its analytical reference is the soft-baffle integral (V1b).
+- A sharp edge (`source_delta = 0`) keeps the cell lying on the radius, as the uniform piston does.
+- The fitted values are read from a private file only; tests use synthetic values.
 
 ## 4. Phase report (bilan)
+
+### Built
+- `rayleigh.pressure(..., baffle="rigid" | "soft")`.
+- `kspace_check.on_axis(..., kind="pressure" | "velocity")`.
+- `Params.source_a`, `Params.source_delta`, `with_fitted_source` (environment variable `SYLGARD_SOURCE_FILE`), `export --source-file`.
+
+### Test results
+
+| Test | Type | Backend | Metric | Value | Tolerance | Status |
+|---|---|---|---|---|---|---|
+| T1-T5 | unit | numpy | see §1 | pass | see §1 (to be confirmed by Romain) | pass |
+| V1b | validation | mlx | max error on axis | 9.7e-3 | 3e-2 (to be confirmed) | pass |
+| V1 | validation | mlx | max error on axis | 2.0e-3 | 3e-2 | pass |
+| Fast suite | - | numpy, mlx | - | 420 passed | - | pass |
+| P6 references (default inputs) | validation | numpy, mlx | phase 6 | 20 passed | phase 6 | pass |
+
+### Benchmarks
+- None (no change of `kspace_mlx/`).
+
+### Review
+- `/code-review low`: no finding returned.
+
+### Deviations from the plan
+- None.
+
+### Open questions for Romain
+- Tolerances of T1-T5 and V1b.
+- Rigid or soft baffle for the fit (private report: small effect).
+
+### Proposed next phase
+- Phase 7, in order: power-law absorption (C5, 2D), nonlinearity (C6), packaging and release.
