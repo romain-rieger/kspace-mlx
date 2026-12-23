@@ -1,6 +1,6 @@
 # Phase 6b — source fitted on measured fields (water only)
 
-Status: bilan approved (2026-12-23)
+Status: bilan approved (2026-12-23), pushed
 Branch: `phase-6b-source-fit`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -22,7 +22,7 @@ Branch: `phase-6b-source-fit`
 
 ### Tests
 
-All tolerances: to be confirmed by Romain.
+All tolerances: confirmed by Romain (2026-12-23).
 
 | ID | Test | Type | Reference | Metric | Tolerance | Backends |
 |---|---|---|---|---|---|---|
@@ -65,8 +65,8 @@ All tolerances: to be confirmed by Romain.
 
 | Test | Type | Backend | Metric | Value | Tolerance | Status |
 |---|---|---|---|---|---|---|
-| T1–T6 and start-point test | unit | numpy | see §1 | 7 passed | see §1 (to be confirmed by Romain) | pass |
-| V1 | validation | mlx | max error on axis | 2.0e-3 | 3e-2 (to be confirmed) | pass |
+| T1–T6 and start-point test | unit | numpy | see §1 | 7 passed | see §1 (confirmed 2026-12-23) | pass |
+| V1 | validation | mlx | max error on axis | 2.0e-3 | 3e-2 (confirmed 2026-12-23) | pass |
 | Fast suite | – | numpy, mlx | – | 414 passed | – | pass |
 
 The full validation suite was not rerun: no file of `kspace_mlx/` changed.
@@ -84,7 +84,7 @@ The full validation suite was not rerun: no file of `kspace_mlx/` changed.
 - `test_time_per_step_excludes_the_set_up` failed once while the 0.05 mm run was using the machine, and passed on rerun (414 passed). GPU contention is the likely cause, not a proven one.
 
 ### Open questions for Romain
-- Tolerances of T1–T6 and V1.
+- Tolerances of T1–T6 and V1: confirmed (2026-12-23).
 - Measurement questions: in the private report.
 
 ### Proposed next phase

@@ -2,7 +2,7 @@
 
 A mass (pressure) source of plane-wave amplitude rho c U w(r) on one axial layer is the
 baffled planar source of velocity U w(r) (Phase 4, AS2). Metric: max |p - p_th| / max p_th
-on the axis for z from 10 to 60 mm (phase-6b.md; tolerance to be confirmed by Romain).
+on the axis for z from 10 to 60 mm (phase-6b.md; tolerance confirmed 2026-12-23).
 """
 
 import numpy as np
