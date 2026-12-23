@@ -1,6 +1,6 @@
 # Phase 7 — Power-law absorption, nonlinearity, packaging and release
 
-Status: in progress
+Status: bilan submitted
 Branch: `phase-7-absorption-nonlinearity-release`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -48,12 +48,50 @@ They assert that features added by this phase are rejected.
 
 | Date | Test | Red (reason of failure) | Green (key number) | Commit |
 |---|---|---|---|---|
-| 2026-12-23 | M7, A5a, A5d | power law not implemented | attenuation ≤ 6.0e-3, speed ≤ 3.2e-4 | feat: power-law absorption |
-| 2026-12-23 | V-C5 | references (implementation done) | numpy ≤ 5.1e-15, mlx ≤ 2.5e-6 | test: V-C5 |
-| 2026-12-23 | M7, A6 | `BonA` rejected | harmonics ≤ 1.2e-4 | feat: nonlinearity |
-| 2026-12-23 | V-C6, V-C6as | references (implementation done) | numpy ≤ 2.0e-14, mlx ≤ 7.4e-6; linear differs by 9e-2 | test: V-C6 |
+| 2026-12-23 | M7, A5a, A5d | power law not implemented | attenuation ≤ 6.0e-3, speed ≤ 3.2e-4 | c5f7aac |
+| 2026-12-23 | V-C5 | references (implementation done) | numpy ≤ 5.1e-15, mlx ≤ 2.5e-6 | 5c3256c |
+| 2026-12-23 | M7, A6 | `BonA` rejected | harmonics ≤ 1.2e-4 | 7ff8066 |
+| 2026-12-23 | V-C6, V-C6as | references (implementation done) | numpy ≤ 2.0e-14, mlx ≤ 7.4e-6; linear differs by 9e-2 | 0941cd1 |
 
 ## 3. Decisions taken during the phase
 - **Stop on A5a (2026-12-23).** Attenuation vs α0 ω^y: 2.4e-2 (y = 1.5), 3.1e-2 (y = 1.1), tolerance 2e-2. The deviation is that of the continuous operator model itself, which follows α0 ω^y to first order only: its dispersion relation ω² = c0² k² (1 + iωτ k^(y−2) − η k^(y−1)) gives −2.3e-2 and −3.0e-2 at 2 MHz. Solver vs that relation: attenuation 1.6e-3 / 6.0e-3, speed 3.2e-4 / 1.0e-4. Proposed: use the relation as reference of A5a and A5d, same tolerances. Accepted by Romain (2026-12-23).
+| Review findings | see §4 | warnings missing or worded for Stokes only | 437 fast tests pass | 3d6c91d |
 
 ## 4. Phase report (bilan)
+
+### Built
+- Power-law absorption in 2D (`alpha_coeff`, `alpha_power`, `alpha_mode`, `alpha_sign`, `alpha_filter`).
+- Nonlinearity (`medium.BonA`), 2D and axisymmetric.
+- Version 0.1.0: `README.md`, `CITATION.cff`, examples `nonlinear_absorbing_2d.py` and `matlab_pyenv.m` (both run).
+
+### Test results
+
+| Test | Type | Backend | Metric | Value | Tolerance | Status |
+|---|---|---|---|---|---|---|
+| M7 | unit | numpy | coefficients, errors | pass | 1e-12 | pass |
+| A5a | unit | numpy, mlx | attenuation vs model relation | 6.0e-3 | 2e-2 | pass |
+| A5d | unit | numpy, mlx | phase speed vs model relation | 3.2e-4 | 1e-3 | pass |
+| A6 | unit | numpy, mlx | harmonics 1-3 vs Fubini | 1.2e-4 | 2e-2 | pass |
+| V-C5 | validation | numpy / mlx | e_inf | 5.1e-15 / 2.5e-6 | 1e-6 / 1e-3 | pass |
+| V-C6, V-C6as | validation | numpy / mlx | e_inf | 2.0e-14 / 7.4e-6 | 1e-6 / 1e-3 | pass |
+| R7 (earlier references) | validation | numpy, mlx | full suite | 122 passed | per phase | pass |
+| R7 (time per step) | benchmark | mlx | phase 7 / main | <= 1.0 | 1.1 | pass |
+| Fast suite | - | numpy, mlx | - | 437 passed | - | pass |
+
+### Benchmarks
+Median of 3 runs, 300 steps, mlx: `as_target` 6.35 ms (main) and 6.31 ms (phase 7); `cart2d` 4.92 ms and 4.89 ms.
+
+### `/code-review high`: findings and how they were handled
+No computation bug. Ten minor findings, all handled: warnings for ignored absorption options and for the Dirichlet source; behaviour of a Dirichlet source with `BonA` documented and tested; module and formulation texts; `docs/context.md`; README (y = 1); `validation` marker on the C6 visibility test; commit hashes and R7 in this file; two articles added to `CITATION.cff`.
+
+### Deviations from the plan
+- Reference of A5a and A5d changed to the dispersion relation of the model (§3, accepted by Romain).
+- Tests of earlier phases removed because superseded (§1).
+
+### Open questions for Romain
+1. Tolerances of M7, A5a, A5d, A6, R7.
+2. `CITATION.cff`: affiliation and ORCID to add?
+3. Release: tag `v0.1.0` in addition to `phase-7`?
+
+### Proposed next phase
+- The roadmap of `CLAUDE.md` ends here. Possible follow-up: absolute comparison with the measurements once the open experimental items are settled.
