@@ -15,7 +15,8 @@ k-Wave 1.4.1 and settled by tests against ``tests/reference/medium.h5``:
   ``alpha_power`` ignored (warning if ≠ 2); otherwise power law (§6.2),
   τ = −2 α0 c0^(y−1), η = 2 α0 c0^y tan(πy/2), α0 = ``db2neper(alpha_coeff, y)``,
   with ``alpha_mode`` = 'no_absorption' (τ = 0) or 'no_dispersion' (η = 0),
-  ``alpha_sign`` and ``alpha_filter`` (centred k-space filter).
+  ``alpha_sign`` and ``alpha_filter`` (centred k-space filter);
+* nonlinearity: ``BonA`` (scalar or map), §7.
 """
 
 import warnings
@@ -81,6 +82,7 @@ class Medium:
     alpha_mode: str = None  # power law only: None, 'no_absorption', 'no_dispersion'
     alpha_sign: tuple = (1.0, 1.0)
     alpha_filter: object = None  # centred k-space filter on the grid
+    BonA: object = None  # parameter of nonlinearity B/A; None: linear equations
 
     @property
     def tau(self):
@@ -109,7 +111,7 @@ class Medium:
         if filt is not None:  # k-Wave expandMatrix(filter, size, 0)
             filt = np.pad(filt, ((pad_x, pad_x), (0 if outer_y_only else pad_y, pad_y)))
         return replace(self, c0=ext(self.c0), rho0=ext(self.rho0), alpha_coeff=ext(self.alpha_coeff),
-                       alpha_filter=filt)
+                       alpha_filter=filt, BonA=ext(self.BonA))
 
 
 def _get(obj, name, default=None):
@@ -183,11 +185,11 @@ def _absorption(medium, shape):
 
 def prepare_medium(medium, shape):
     """Check ``medium`` (k-Wave fields) for a user grid of ``shape``; return :class:`Medium`."""
-    for name, phase in (("BonA", "Phase 7 (nonlinearity)"),):
-        if _get(medium, name) is not None:
-            raise NotImplementedError(f"medium.{name} is not supported yet: planned for {phase}")
     c0 = _field(_get(medium, "sound_speed"), "sound_speed", shape)
     rho0 = _field(_get(medium, "density"), "density", shape)
     kw = _absorption(medium, shape)
     c_ref = sound_speed_ref(_get(medium, "sound_speed_ref"), c0)
+    bona = _get(medium, "BonA")  # its presence selects the nonlinear equations, as in k-Wave
+    if bona is not None:
+        kw["BonA"] = _field(bona, "BonA", shape, positive=False)
     return Medium(c0, rho0, c_ref=c_ref, **kw)

@@ -66,8 +66,7 @@ def kspace_first_order_2d(
       ``alpha_mode = 'stokes'`` (``alpha_power`` other than 2 is ignored with a
       warning); optional ``sound_speed_ref``: a value [m/s] or ``'max'``
       (default), ``'min'``, ``'mean'`` of ``sound_speed``, as in k-Wave.
-      ``BonA`` raises
-      ``NotImplementedError`` (Phase 7);
+      ``BonA``: its presence selects the nonlinear equations (§7), as in k-Wave;
     * ``source`` (§4, :mod:`kspace_mlx.source`): ``p0`` [Pa], array of shape
       ``(Nx, Ny)``; and/or time-varying sources ``p_mask``, ``p`` [Pa],
       ``p_mode`` and ``u_mask``, ``ux``, ``uy`` [m/s], ``u_mode`` (modes
@@ -300,6 +299,7 @@ def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, r
     rho0 = dev(med.rho0)
     rho0_sgx, rho0_sgy = dev(staggered_density(med.rho0, 0)), dev(staggered_density(med.rho0, 1))
     c0_sq = dev(np.asarray(med.c0) ** 2)
+    bona = None if med.BonA is None else dev(med.BonA)
     # Absorption (docs/formulation.md §6): Stokes, local, or power law with the
     # fractional Laplacians k^(y-2), k^(y-1) applied in k-space.
     tau = tau_rho0 = None
@@ -380,16 +380,19 @@ def time_loop(be, grid, dt, Nt, med, ops, pml, source, source_masks, p0, mask, r
 
     def _update_rho(u_x, u_y, rho_x, rho_y):
         dux_dx, duy_dy = ops.div_u(u_x, u_y)
-        return (pml_x * (pml_x * rho_x - (dt * rho0) * dux_dx),
-                pml_y * (pml_y * rho_y - (dt * rho0) * duy_dy), dux_dx, duy_dy)
+        # nonlinear mass conservation (§7): rho0 -> 2 rho + rho0, rho of the previous step
+        mass = rho0 if bona is None else 2 * (rho_x + rho_y) + rho0
+        return (pml_x * (pml_x * rho_x - (dt * mass) * dux_dx),
+                pml_y * (pml_y * rho_y - (dt * mass) * duy_dy), dux_dx, duy_dy)
 
     def _pressure(rho_x, rho_y, dux_dx, duy_dy):
-        if tau is None:
-            return c0_sq * (rho_x + rho_y)
-        if med.stokes:
-            return c0_sq * (rho_x + rho_y + tau_rho0 * (dux_dx + duy_dy))
         rho = rho_x + rho_y
-        return c0_sq * (rho + tau * _spectral(nabla1, rho0 * (dux_dx + duy_dy)) - eta * _spectral(nabla2, rho))
+        total = rho if bona is None else rho + bona * rho * rho / (2 * rho0)  # §7
+        if tau is None:
+            return c0_sq * total
+        if med.stokes:
+            return c0_sq * (total + tau_rho0 * (dux_dx + duy_dy))
+        return c0_sq * (total + tau * _spectral(nabla1, rho0 * (dux_dx + duy_dy)) - eta * _spectral(nabla2, rho))
 
     def _spectral(multiplier, f):
         return xp.real(be.ifftn(multiplier * be.fftn(f, (0, 1)), (0, 1)))
