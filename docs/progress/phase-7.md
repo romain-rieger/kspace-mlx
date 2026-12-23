@@ -1,0 +1,54 @@
+# Phase 7 — Power-law absorption, nonlinearity, packaging and release
+
+Status: plan written
+Branch: `phase-7-absorption-nonlinearity-release`
+
+## 1. Plan (written before any code; Romain is not asked to approve it)
+
+Go-ahead: Romain, 2026-12-23.
+
+### Skills used
+- `code-review` (end of phase, replaces `/ship`: Romain, 2026-12-23).
+
+### Scope
+- In scope: power-law absorption in 2D (C5); nonlinearity (B/A) in 2D and axisymmetric (C6); README, examples (one called from MATLAB through `pyenv`), `CITATION.cff`, version 0.1.0.
+- Out of scope: power-law absorption in the axisymmetric solver (`kspaceFirstOrderAS` is Stokes only); publication on PyPI; change of the production case.
+
+### Tasks (in order)
+1. C5: `medium` checks (`alpha_power`, `alpha_mode` = `no_absorption` / `no_dispersion`, `alpha_sign`, `alpha_filter`), fractional-Laplacian operators, equation of state; `docs/formulation.md` §6.2.
+2. C6: `medium.BonA`, nonlinear mass conservation and equation of state; `docs/formulation.md` §1.
+3. Non-regression: full validation and GPU suites, time per step without the new features.
+4. Release: README, examples, `CITATION.cff`, `pyproject.toml`.
+
+### Tests
+
+| ID | Test | Type | Reference | Metric | Tolerance | Backends |
+|---|---|---|---|---|---|---|
+| M7 | Medium checks and coefficients τ, η | unit | k-Wave 1.4.1 formulas | relative difference; error messages | 1e-12 | numpy |
+| A5a | Plane wave, attenuation, y = 1.1 and 1.5 | unit | α0 ω^y | relative error at 0.5–2 MHz | 2e-2 | numpy, mlx |
+| A5d | Same waves, phase speed | unit | Kramers-Kronig, 1/c = 1/c0 + α0 tan(πy/2) ω^(y−1) (difference between frequencies for y near 1) | relative error | 1e-3 | numpy, mlx |
+| V-C5 | y = 1.5; y = 1.05 (`no_dispersion` with y = 1); heterogeneous `alpha_coeff`; `alpha_sign`, `alpha_filter` | validation | k-Wave double / single | e_inf, e_2 | 1e-6 / 1e-3 | numpy, mlx |
+| A6 | Nonlinear plane wave before shock, harmonics 1–3 at σ ≤ 0.6 | unit | Fubini, 2 J_n(nσ)/(nσ) | error / source amplitude | 2e-2 | numpy, mlx |
+| V-C6 | 2D: lossless, with power-law and Stokes absorption, `BonA` = 0, heterogeneous `BonA` | validation | k-Wave double / single | e_inf, e_2 | 1e-6 / 1e-3 | numpy, mlx |
+| V-C6as | Axisymmetric nonlinear piston | validation | `kspaceFirstOrderAS` double / single | e_inf, e_2 | 1e-6 / 1e-3 | numpy, mlx |
+| R7 | Without `BonA` and power law: results of all earlier references; time per step | validation | earlier phases; `benchmarks/run.py` | tolerances of each phase; time ratio | time ratio ≤ 1.1 | numpy, mlx |
+
+Tolerances of M7, A5a, A5d, A6 and R7 to be confirmed by Romain.
+
+### Physical assumptions and k-Wave conventions relied upon (read in k-Wave 1.4.1, not transcribed)
+- Power law: p = c0² (ρ + τ F⁻¹{k^(y−2) F{ρ0 ∇·u}} − η F⁻¹{k^(y−1) F{ρ}}), τ = −2 α0 c0^(y−1), η = 2 α0 c0^y tan(πy/2), k^(·) = 0 at k = 0. Selected by `alpha_coeff` without `alpha_mode = 'stokes'`; 0 ≤ y < 3, scalar; y = 1 only with `no_dispersion`.
+- Nonlinearity: selected by the presence of `BonA` (also when 0); mass equation with (2ρ + ρ0) ∇·u, equation of state with (B/A) ρ²/(2ρ0).
+
+### Tests of earlier phases superseded (announced to Romain, 2026-12-23)
+They assert that features added by this phase are rejected.
+- `tests/test_medium.py::test_medium_input_checks`: the entry expecting "Phase 7" for `alpha_power = 1.5` without `alpha_mode`.
+- `tests/test_medium.py::test_unsupported_medium_fields_raise`, cases `BonA` and `alpha_sign`.
+
+## 2. TDD log
+
+| Date | Test | Red (reason of failure) | Green (key number) | Commit |
+|---|---|---|---|---|
+
+## 3. Decisions taken during the phase
+
+## 4. Phase report (bilan)
