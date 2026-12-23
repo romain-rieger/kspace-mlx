@@ -1,6 +1,6 @@
 # Phase 7 — Power-law absorption, nonlinearity, packaging and release
 
-Status: plan written
+Status: stopped on A5a, waiting for Romain
 Branch: `phase-7-absorption-nonlinearity-release`
 
 ## 1. Plan (written before any code; Romain is not asked to approve it)
@@ -50,5 +50,6 @@ They assert that features added by this phase are rejected.
 |---|---|---|---|---|
 
 ## 3. Decisions taken during the phase
+- **Stop on A5a (2026-12-23).** Attenuation vs α0 ω^y: 2.4e-2 (y = 1.5), 3.1e-2 (y = 1.1), tolerance 2e-2. The deviation is that of the continuous operator model itself, which follows α0 ω^y to first order only: its dispersion relation ω² = c0² k² (1 + iωτ k^(y−2) − η k^(y−1)) gives −2.3e-2 and −3.0e-2 at 2 MHz. Solver vs that relation: attenuation 1.6e-3 / 6.0e-3, speed 3.2e-4 / 1.0e-4. Proposed: use the relation as reference of A5a and A5d, same tolerances. Implementation and tests uncommitted until then.
 
 ## 4. Phase report (bilan)
