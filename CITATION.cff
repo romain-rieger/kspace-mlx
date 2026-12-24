@@ -9,7 +9,7 @@ authors:
     affiliation: "École Centrale de Lyon, Département MSGMGC, Écully, France; VetAgro Sup, UPSP 2021.A104 ICE, Marcy-l'Étoile, France"
 version: 0.1.0
 license: MIT
-repository-code: "https://gitlab.pmcs2i.ec-lyon.fr/rrieger/kspace-mlx"
+repository-code: "https://github.com/romain-rieger/kspace-mlx"
 keywords:
   - acoustics
   - ultrasound

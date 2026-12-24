@@ -49,7 +49,7 @@ No comparison with k-Wave on an NVIDIA GPU has been made.
 Python ≥ 3.11. The `mlx` backend needs macOS on Apple Silicon; the `numpy` backend runs anywhere.
 
 ```bash
-git clone https://gitlab.pmcs2i.ec-lyon.fr/rrieger/kspace-mlx.git
+git clone https://github.com/romain-rieger/kspace-mlx.git
 cd kspace-mlx
 python3.11 -m venv .venv
 source .venv/bin/activate
