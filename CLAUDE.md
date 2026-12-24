@@ -6,7 +6,7 @@ GPU-accelerated k-space pseudospectral acoustic solver for Apple Silicon (Metal,
 
 - **End target:** an axisymmetric solver equivalent to k-Wave `kspaceFirstOrderAS`, used to simulate the pressure field of a planar ultrasound transducer in water and compare it with hydrophone maps and radiation-force-balance measurements.
 - **Starting point:** a 2D Cartesian solver equivalent to `kspaceFirstOrder2D`.
-- **Distribution:** public Git repository on the ECL PMCS2I GitLab forge (`https://gitlab.pmcs2i.ec-lyon.fr/rrieger`), for the ultrasound / k-Wave community.
+- **Distribution:** public Git repository on GitHub (`https://github.com/romain-rieger/kspace-mlx`), for the ultrasound / k-Wave community.
 
 **How we work:** test-driven development, one phase at a time, fully autonomous within a phase, with a report (bilan) at its end. Skills: `/code-review` reviews each phase at its end. See "Development workflow" below: it governs every task.
 
@@ -73,7 +73,7 @@ Tolerances for numerical unit tests are set relative to the dtype: about `1e-12`
 
 ### Git and publication
 
-- Remote: `https://gitlab.pmcs2i.ec-lyon.fr/rrieger/kspace-mlx` (GitLab, **public** project; git remote `origin` = `git@gitlab.pmcs2i.ec-lyon.fr:rrieger/kspace-mlx.git`). Use `git` and, when needed, `glab` (GitLab CLI). GitLab has *merge requests*, not pull requests. Never use `gh` (GitHub CLI).
+- Remote: `https://github.com/romain-rieger/kspace-mlx` (GitHub, **public**; git remote `origin` = `git@github.com:romain-rieger/kspace-mlx.git`). Moved from the PMCS2I GitLab (Romain, 2026-12-24: its web access needs the school VPN). Use `git`; do not use `gh` or `glab` unless Romain asks.
 - One branch per phase: `phase-<n>-<slug>`, created from `main`.
 - During a phase: commit locally as often as the TDD cycle requires. **No push.**
 - After Romain approves the report: squash-merge the phase branch into `main`, tag `phase-<n>`, push `main`, the tag **and the phase branch** (decided by Romain, 2026-12-09, from Phase 3 on: the commit hashes of the TDD log in `docs/progress/phase-<n>.md` must resolve on the public project). Before pushing the phase branch, check that none of its commits holds personal data or paths. Ask for confirmation before the push itself.
@@ -219,7 +219,7 @@ Do not start a phase before Romain has approved the previous phase report.
 
 - Project name: settled — kspace-mlx.
 - Licence: settled — MIT (`LICENSE`).
-- Host: settled — GitLab PMCS2I (`gitlab.pmcs2i.ec-lyon.fr/rrieger`), public project.
+- Host: settled — GitHub (`github.com/romain-rieger`), public repository (moved from GitLab PMCS2I, 2026-12-24).
 - Workflow: settled — TDD, full autonomy within a phase (no approval at the start), bilan at the end, push after each approved bilan; `/code-review` (review) at phase end; `/skill-workflow` run by Romain himself at key moments.
 - Tolerances: float32 (mlx) unit tests of spectral operators keep the `1e-5` tolerance, and their test functions must satisfy N ≤ 256 and N/(2m) ≤ 16 (m = number of periods of the test function over the grid, i.e. at least 8 periods for N = 256). Reason (Phase 0, `docs/progress/phase-0.md`): the float32 error of a spectral derivative grows with N/m and is 2–3 times larger for prime or badly factored N; worst measured value under this rule: 6.0e-6 (N = 199, m = 7). Validation tolerances: confirmed after Phase 1 (see "Validation protocol"); Phase 1 maxima: 4.2e-13 (numpy vs double), 2.9e-4 (mlx vs single).
 - Target case (Romain, 2026-12-08; public since 2026-12-09): axisymmetric simulation of a planar piston transducer in water, with an absorbing sample, water/sample interfaces and a free surface.
