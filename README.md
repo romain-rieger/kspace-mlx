@@ -22,6 +22,28 @@ Two backends run the same code: `numpy` (float64, CPU, reference) and `mlx` (flo
 
 Every feature is compared with k-Wave 1.4.1 on identical inputs (`matlab/ref_*.m`, `tests/reference/`), and with analytical solutions where one exists. Tolerances on the maximum error relative to the k-Wave peak: 1e-6 (numpy vs k-Wave double), 1e-3 (mlx vs k-Wave single). Details and measured values: [`docs/progress/`](docs/progress/); equations: [`docs/formulation.md`](docs/formulation.md).
 
+## Performance
+
+MacBook Pro M5 (10 CPU cores, 32 GB), axisymmetric solver, float32, `mlx` backend. k-Wave 1.4.1 runs on the CPU: MATLAB code with `DataCast='single'`, and the C++ OpenMP binary. Times vary by up to 30 % between series on the same machine.
+
+**Parameter study:** 14 runs on a 1904 x 268 grid (absorbing sample in water, free surface, 16528 or 25462 time steps, all sensors), compared with k-Wave MATLAB on identical inputs.
+
+| Solver | Total time of the 14 runs | Time per step |
+|---|---|---|
+| k-Wave MATLAB | 4 h 12 min | 45–63 ms |
+| kspace-mlx | 33 min (7.7 times faster) | 6.3–7.0 ms |
+
+On these runs, the pressure and velocity signals in water and in the sample differ from k-Wave by at most 3.1e-4 of their peak. The velocity recorded inside the air cells, where the pressure is imposed to zero and which has no physical meaning, differs by up to 5.3e-3.
+
+**Against the k-Wave C++ binary** the gain is much smaller ([measurements](docs/progress/phase-6.md), grid of about 2000 x 250 points):
+
+| Case | kspace-mlx | k-Wave C++ OpenMP | k-Wave MATLAB |
+|---|---|---|---|
+| Time step | 6.8–7.2 ms | 10.0–13.7 ms | 58–90 ms |
+| One run with all sensors (17115 steps) | 142–167 s | 198 s | 1304 s |
+
+No comparison with k-Wave on an NVIDIA GPU has been made.
+
 ## Installation
 
 Python ≥ 3.11. The `mlx` backend needs macOS on Apple Silicon; the `numpy` backend runs anywhere.
